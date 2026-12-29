@@ -1,9 +1,12 @@
 extends Control
 class_name FondoTreeOverlay
 
-## 1:1 visual implementation of the Nano Banana Upgrade Tree mockup:
-## Deep espresso dotted grid, glowing center FONDO medallion, luminous curved Bezier branches,
-## multi-layer bloom squircle cards, corner padlock badges, and Material 3 Expressive bottom detail card.
+## 1:1 visual recreation of the Nano Banana Upgrade Tree mockup:
+## Full-bleed warm espresso ambient glow canvas with subtle dot-matrix grid,
+## gold coin emblem header + hairline divider, glowing central FONDO solar wheel,
+## luminous organic S-curved branches (dashed when locked), multi-layer neon bloom
+## squircle skill cards with docked Liv. X/Y pills, corner padlocks, pinch-zoom & pan,
+## and Material 3 Expressive bottom detail card.
 
 signal closed
 signal purchased(node_id: String)
@@ -15,11 +18,13 @@ var _ui_font: Font
 
 var _canvas_ctrl: Control
 var _pan: Vector2 = Vector2.ZERO
-var _zoom: float = 0.95
-var _dragging: bool = false
+var _zoom: float = 0.80
+var _touches: Dictionary = {}
 var _drag_moved: bool = false
 var _drag_start_pos: Vector2 = Vector2.ZERO
 var _last_drag_pos: Vector2 = Vector2.ZERO
+var _pinch_prev_dist: float = 0.0
+var _pinch_prev_mid: Vector2 = Vector2.ZERO
 
 var _coins_label: Label
 var _info_name: Label
@@ -28,9 +33,9 @@ var _info_desc: Label
 var _info_diff: Label
 var _buy_btn: Button
 
-const CELL_X := 180.0
-const CELL_Y := 162.0
-const NODE_HALF := 46.0
+const CELL_X := 164.0
+const CELL_Y := 152.0
+const NODE_HALF := 52.0
 const TAP_SLOP_PX := 34.0
 
 
@@ -45,108 +50,113 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 
-	# Deep warm espresso backdrop matching Nano Banana mockup
+	# Full-bleed warm espresso backdrop
 	var bg := ColorRect.new()
-	bg.color = Color("#130E0B")
+	bg.color = Color("#120D0A")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
-	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_top = top_pad
-	vbox.offset_bottom = -bot_pad
-	vbox.offset_left = 24
-	vbox.offset_right = -24
-	vbox.add_theme_constant_override("separation", 14)
-	add_child(vbox)
-
-	# Header: Title + Subtitle | Gold Coin Pill | Chiudi Pill
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 12)
-	vbox.add_child(hdr)
-
-	var title_box := VBoxContainer.new()
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_box.add_theme_constant_override("separation", 0)
-	hdr.add_child(title_box)
-
-	var title := Label.new()
-	title.text = tr("TREE_TITLE")
-	title.add_theme_font_size_override("font_size", 38)
-	title.add_theme_color_override("font_color", Color("#FFF6EB"))
-	title_box.add_child(title)
-
-	var sub := Label.new()
-	sub.text = tr("TREE_SUBTITLE")
-	sub.add_theme_font_size_override("font_size", 20)
-	sub.add_theme_color_override("font_color", Color("#9E8D7D"))
-	title_box.add_child(sub)
-
-	var coin_pill := PanelContainer.new()
-	coin_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	coin_pill.add_theme_stylebox_override("panel", _pill("#2A1F14", 28, "#8A6536", 2))
-	hdr.add_child(coin_pill)
-
-	_coins_label = Label.new()
-	_coins_label.add_theme_font_size_override("font_size", 28)
-	_coins_label.add_theme_color_override("font_color", Color("#F8C66B"))
-	coin_pill.add_child(_coins_label)
-
-	var close_btn := Button.new()
-	close_btn.text = tr("TREE_CLOSE")
-	close_btn.custom_minimum_size = Vector2(142, 74)
-	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	close_btn.add_theme_font_size_override("font_size", 26)
-	close_btn.add_theme_stylebox_override("normal", _pill("#322923", 28, "#594A3F", 1))
-	close_btn.add_theme_stylebox_override("pressed", _pill("#45382F", 28, "#786455", 1))
-	close_btn.add_theme_color_override("font_color", Color("#FFF6EB"))
-	close_btn.pressed.connect(func():
-		visible = false
-		closed.emit()
-	)
-	hdr.add_child(close_btn)
-
-	# Full-bleed interactive tree canvas
-	var map_frame := PanelContainer.new()
-	map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	map_frame.clip_contents = true
-	map_frame.add_theme_stylebox_override("panel", _pill("#17110D", 32, "#31261E", 1))
-	vbox.add_child(map_frame)
-
+	# Full-bleed interactive skill-tree canvas underneath header & bottom card
 	_canvas_ctrl = Control.new()
 	_canvas_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
 	_canvas_ctrl.draw.connect(_draw_tree)
 	_canvas_ctrl.gui_input.connect(_on_canvas_input)
-	map_frame.add_child(_canvas_ctrl)
+	add_child(_canvas_ctrl)
 
-	# Zoom controls floating top-left
-	var zbox := HBoxContainer.new()
-	zbox.position = Vector2(18, 18)
-	zbox.add_theme_constant_override("separation", 10)
-	_canvas_ctrl.add_child(zbox)
-	for pair in [["−", 0.85], ["+", 1.18]]:
-		var zb := Button.new()
-		zb.text = pair[0]
-		zb.custom_minimum_size = Vector2(68, 68)
-		zb.add_theme_font_size_override("font_size", 32)
-		zb.add_theme_stylebox_override("normal", _pill("#2C221BD8", 22, "#594739", 1))
-		zb.add_theme_stylebox_override("pressed", _pill("#453529", 22, "#8A6D54", 1))
-		zb.add_theme_color_override("font_color", Color("#FFF6EB"))
-		var fac: float = pair[1]
-		zb.pressed.connect(func():
-			_zoom = clampf(_zoom * fac, 0.50, 1.45)
-			_canvas_ctrl.queue_redraw()
-		)
-		zbox.add_child(zb)
+	# Top Header Bar with subtle dark scrim + warm bottom hairline divider (matches mockup!)
+	var hdr_bg := PanelContainer.new()
+	hdr_bg.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	hdr_bg.offset_top = 0
+	hdr_bg.offset_bottom = top_pad + 138
+	var hst := StyleBoxFlat.new()
+	hst.bg_color = Color("#16100CEB")
+	hst.border_color = Color("#3A2E25")
+	hst.border_width_bottom = 2
+	hst.content_margin_left = 30
+	hst.content_margin_right = 30
+	hst.content_margin_top = int(top_pad)
+	hst.content_margin_bottom = 18
+	hdr_bg.add_theme_stylebox_override("panel", hst)
+	add_child(hdr_bg)
 
-	# Bottom Material 3 Expressive Info Card matching Nano Banana mockup
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 14)
+	hdr_bg.add_child(hdr)
+
+	var title_box := VBoxContainer.new()
+	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	title_box.add_theme_constant_override("separation", 2)
+	hdr.add_child(title_box)
+
+	var title := Label.new()
+	title.text = tr("TREE_TITLE")
+	title.add_theme_font_size_override("font_size", 42)
+	title.add_theme_color_override("font_color", Color("#FFF6EB"))
+	title_box.add_child(title)
+
+	var sub := Label.new()
+	sub.text = tr("TREE_SUBTITLE")
+	sub.add_theme_font_size_override("font_size", 21)
+	sub.add_theme_color_override("font_color", Color("#9E8D7D"))
+	title_box.add_child(sub)
+
+	# Gold Coin Emblem Pill matching mockup
+	var coin_pill := PanelContainer.new()
+	coin_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coin_pill.add_theme_stylebox_override("panel", _pill("#2B2014", 34, "#8E6937", 2, 16, 20, 12, 12))
+	hdr.add_child(coin_pill)
+
+	var coin_row := HBoxContainer.new()
+	coin_row.add_theme_constant_override("separation", 10)
+	coin_pill.add_child(coin_row)
+
+	var coin_ico := Control.new()
+	coin_ico.custom_minimum_size = Vector2(36, 36)
+	coin_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coin_ico.draw.connect(func():
+		var cc := coin_ico.size * 0.5
+		coin_ico.draw_circle(cc, 16.0, Color("#F6B64E"))
+		coin_ico.draw_arc(cc, 16.0, 0.0, TAU, 20, Color("#FFE5A0"), 2.0, true)
+		coin_ico.draw_arc(cc, 11.5, 0.0, TAU, 16, Color("#C68324"), 1.6, true)
+		var gsz := _ui_font.get_string_size("€", HORIZONTAL_ALIGNMENT_CENTER, -1, 19)
+		coin_ico.draw_string(_ui_font, cc + Vector2(-gsz.x * 0.5, 6.5), "€", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#3A2105"))
+	)
+	coin_row.add_child(coin_ico)
+
+	_coins_label = Label.new()
+	_coins_label.add_theme_font_size_override("font_size", 28)
+	_coins_label.add_theme_color_override("font_color", Color("#F8C86E"))
+	coin_row.add_child(_coins_label)
+
+	var close_btn := Button.new()
+	close_btn.text = tr("TREE_CLOSE")
+	close_btn.custom_minimum_size = Vector2(146, 74)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close_btn.add_theme_font_size_override("font_size", 26)
+	close_btn.add_theme_stylebox_override("normal", _pill("#352C25", 34, "#5E5044", 1))
+	close_btn.add_theme_stylebox_override("pressed", _pill("#4B3F35", 34, "#85715F", 1))
+	close_btn.add_theme_color_override("font_color", Color("#FFF6EB"))
+	close_btn.pressed.connect(func():
+		reset_input_state()
+		visible = false
+		closed.emit()
+	)
+	hdr.add_child(close_btn)
+
+	# Bottom Material 3 Expressive Info Card matching Nano Banana mockup 1:1
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _pill("#231B15", 34, "#4C3C2F", 2))
-	vbox.add_child(card)
+	card.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	card.offset_left = 26
+	card.offset_right = -26
+	card.offset_bottom = -bot_pad - 8
+	card.offset_top = -(bot_pad + 392)
+	card.add_theme_stylebox_override("panel", _pill("#201813F5", 38, "#4D3D30", 2, 28, 28, 24, 24))
+	add_child(card)
 
 	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 12)
+	cv.add_theme_constant_override("separation", 14)
 	card.add_child(cv)
 
 	var row1 := HBoxContainer.new()
@@ -154,58 +164,70 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 
 	_info_name = Label.new()
 	_info_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_info_name.add_theme_font_size_override("font_size", 34)
+	_info_name.add_theme_font_size_override("font_size", 38)
 	_info_name.add_theme_color_override("font_color", Color("#FFF6EB"))
 	row1.add_child(_info_name)
 
 	var lv_pill := PanelContainer.new()
-	lv_pill.add_theme_stylebox_override("panel", _pill("#382A1D", 18, "#826139", 1))
+	lv_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lv_pill.add_theme_stylebox_override("panel", _pill("#382A1D", 22, "#8A6638", 1, 18, 18, 8, 8))
 	row1.add_child(lv_pill)
 
 	_info_lv = Label.new()
 	_info_lv.add_theme_font_size_override("font_size", 24)
-	_info_lv.add_theme_color_override("font_color", Color("#F8C66B"))
+	_info_lv.add_theme_color_override("font_color", Color("#F8C86E"))
 	lv_pill.add_child(_info_lv)
 
 	_info_desc = Label.new()
 	_info_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info_desc.add_theme_font_size_override("font_size", 24)
-	_info_desc.add_theme_color_override("font_color", Color("#D2C2B0"))
+	_info_desc.add_theme_font_size_override("font_size", 25)
+	_info_desc.add_theme_color_override("font_color", Color("#CFC0AF"))
 	cv.add_child(_info_desc)
 
 	var diff_row := HBoxContainer.new()
 	cv.add_child(diff_row)
 	var diff_pill := PanelContainer.new()
-	diff_pill.add_theme_stylebox_override("panel", _pill("#3D2B18", 16, "#8F6734", 1))
+	diff_pill.add_theme_stylebox_override("panel", _pill("#3D2B18", 18, "#8F6734", 1, 18, 18, 8, 8))
 	diff_row.add_child(diff_pill)
 
 	_info_diff = Label.new()
-	_info_diff.add_theme_font_size_override("font_size", 25)
-	_info_diff.add_theme_color_override("font_color", Color("#FAD07E"))
+	_info_diff.add_theme_font_size_override("font_size", 26)
+	_info_diff.add_theme_color_override("font_color", Color("#FAD282"))
 	diff_pill.add_child(_info_diff)
 
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cv.add_child(spacer)
+
 	_buy_btn = Button.new()
-	_buy_btn.custom_minimum_size = Vector2(0, 92)
-	_buy_btn.add_theme_font_size_override("font_size", 30)
+	_buy_btn.custom_minimum_size = Vector2(0, 96)
+	_buy_btn.add_theme_font_size_override("font_size", 32)
 	_buy_btn.pressed.connect(_on_buy_pressed)
 	cv.add_child(_buy_btn)
 
 
-func _pill(hex: String, radius: int, border_hex: String = "", border_w: int = 0) -> StyleBoxFlat:
+func _pill(hex: String, radius: int, border_hex: String = "", border_w: int = 0, ml: int = 20, mr: int = 20, mt: int = 12, mb: int = 12) -> StyleBoxFlat:
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(hex)
 	st.set_corner_radius_all(radius)
 	if border_w > 0 and not border_hex.is_empty():
 		st.border_color = Color(border_hex)
 		st.set_border_width_all(border_w)
-	st.content_margin_left = 20
-	st.content_margin_right = 20
-	st.content_margin_top = 12
-	st.content_margin_bottom = 12
+	st.content_margin_left = ml
+	st.content_margin_right = mr
+	st.content_margin_top = mt
+	st.content_margin_bottom = mb
 	return st
 
 
+func reset_input_state() -> void:
+	_touches.clear()
+	_drag_moved = false
+	_pinch_prev_dist = 0.0
+
+
 func open_tree() -> void:
+	reset_input_state()
 	visible = true
 	var pick := ""
 	for n in _state.nodes:
@@ -221,8 +243,9 @@ func open_tree() -> void:
 				break
 	if not pick.is_empty():
 		_selected_id = pick
-	if _pan == Vector2.ZERO:
-		_pan = Vector2(0.0, 50.0)
+	# Frame the iconic 5-branch radial skill tree cleanly between the header and detail card
+	_zoom = 0.78
+	_pan = Vector2(0.0, -95.0)
 	refresh()
 
 
@@ -240,40 +263,59 @@ func _node_screen_pos(n: Dictionary) -> Vector2:
 	return center + Vector2(float(n["x"]) * CELL_X, float(n["y"]) * CELL_Y) * _zoom
 
 
-func _draw_curved_edge(p0: Vector2, p1: Vector2, col: Color, width: float) -> void:
+func _bezier_points(p0: Vector2, p1: Vector2) -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	var c0 := Vector2(p0.x, (p0.y + p1.y) * 0.5)
-	var c1 := Vector2(p1.x, (p0.y + p1.y) * 0.5)
-	if absf(p0.y - p1.y) < 12.0:
+	var delta := p1 - p0
+	var c0: Vector2
+	var c1: Vector2
+	if absf(delta.x) > absf(delta.y) * 1.15:
 		var mx := (p0.x + p1.x) * 0.5
 		c0 = Vector2(mx, p0.y)
 		c1 = Vector2(mx, p1.y)
-	for i in range(15):
-		var t := float(i) / 14.0
+	else:
+		var my := (p0.y + p1.y) * 0.5
+		c0 = Vector2(p0.x, my)
+		c1 = Vector2(p1.x, my)
+	for i in range(19):
+		var t := float(i) / 18.0
 		var u := 1.0 - t
-		var pt := u * u * u * p0 + 3.0 * u * u * t * c0 + 3.0 * u * t * t * c1 + t * t * t * p1
-		pts.append(pt)
-	_canvas_ctrl.draw_polyline(pts, col, width, true)
+		pts.append(u * u * u * p0 + 3.0 * u * u * t * c0 + 3.0 * u * t * t * c1 + t * t * t * p1)
+	return pts
+
+
+func _draw_dashed_curve(pts: PackedVector2Array, col: Color, width: float) -> void:
+	for i in range(0, pts.size() - 1, 2):
+		_canvas_ctrl.draw_line(pts[i], pts[i + 1], col, width, true)
 
 
 func _draw_tree() -> void:
 	if _state == null:
 		return
 	var sz := _canvas_ctrl.size
+	var root_pos := _canvas_ctrl.size * 0.5 + _pan
 
-	# Dotted warm-espresso background grid
-	var step := 42.0 * _zoom
+	# Soft warm golden radial ambient glow matching Nano Banana mockup
+	for glow_pair in [[520.0, 0.032], [360.0, 0.045], [220.0, 0.055]]:
+		_canvas_ctrl.draw_circle(root_pos, float(glow_pair[0]) * _zoom, Color("#C47D32", float(glow_pair[1])))
+	_canvas_ctrl.draw_circle(Vector2(sz.x * 0.88, sz.y * 0.14), 380.0, Color("#B5722B", 0.045))
+
+	# Subtle warm espresso dot-matrix grid
+	var step := 44.0 * _zoom
 	var ox := fmod(_pan.x + sz.x * 0.5, step)
 	var oy := fmod(_pan.y + sz.y * 0.5, step)
+	if ox < 0.0:
+		ox += step
+	if oy < 0.0:
+		oy += step
 	var gx := ox
 	while gx < sz.x:
 		var gy := oy
 		while gy < sz.y:
-			_canvas_ctrl.draw_circle(Vector2(gx, gy), 1.8, Color("#2E231B"))
+			_canvas_ctrl.draw_circle(Vector2(gx, gy), 1.8, Color("#2E231A"))
 			gy += step
 		gx += step
 
-	# Curved luminous branches
+	# 1. Curved luminous Bezier branches (glowing neon when owned/unlocked, dashed dark when locked)
 	for n in _state.nodes:
 		var pid := str(n.get("parent", ""))
 		if pid.is_empty() or not _state.nodes_by_id.has(pid):
@@ -281,24 +323,27 @@ func _draw_tree() -> void:
 		var p_node: Dictionary = _state.nodes_by_id[pid]
 		var p0 := _node_screen_pos(p_node)
 		var p1 := _node_screen_pos(n)
+		var pts := _bezier_points(p0, p1)
 		var b_hex := str(_state.branches.get(str(n["branch"]), {}).get("color", "#F5B85C"))
 		var owned := _state.lv(str(n["id"])) > 0
 		var unl := _state.is_unlocked(str(n["id"]))
 		if owned:
-			_draw_curved_edge(p0, p1, Color(b_hex, 0.16), 20.0 * _zoom)
-			_draw_curved_edge(p0, p1, Color(b_hex, 0.35), 11.0 * _zoom)
-			_draw_curved_edge(p0, p1, Color(b_hex, 0.96), 5.0 * _zoom)
+			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.12), 24.0 * _zoom, true)
+			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.28), 13.0 * _zoom, true)
+			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.96), 5.2 * _zoom, true)
 		elif unl:
-			_draw_curved_edge(p0, p1, Color(b_hex, 0.42), 4.0 * _zoom)
+			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.14), 13.0 * _zoom, true)
+			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.52), 4.2 * _zoom, true)
 		else:
-			_draw_curved_edge(p0, p1, Color("#3B3028", 0.55), 3.0 * _zoom)
+			_draw_dashed_curve(pts, Color("#4D4036", 0.60), 3.0 * _zoom)
 
-	# Squircle nodes with multi-layer bloom matching Nano Banana mockup
+	# 2. Neon-bloom squircle skill cards matching Nano Banana mockup 1:1
 	for n in _state.nodes:
 		var nid := str(n["id"])
 		var pos := _node_screen_pos(n)
 		var is_root := nid == "mano"
-		var h := (NODE_HALF * (1.16 if is_root else 1.0)) * _zoom
+		var is_sel := nid == _selected_id
+		var h := (NODE_HALF * (1.22 if is_root else 1.0)) * _zoom
 		var b_hex := str(_state.branches.get(str(n["branch"]), {}).get("color", "#F5B85C"))
 		var bcol := Color(b_hex)
 		var cur_lv := _state.lv(nid)
@@ -306,153 +351,201 @@ func _draw_tree() -> void:
 		var unl := _state.is_unlocked(nid)
 		var aff := _state.can_buy(nid)
 
-		var fill := Color("#1E1712")
-		var border := Color("#46392F")
-		var fg := Color("#7D6F63")
+		var fill := Color("#1B1511")
+		var border := Color("#45382E")
+		var fg := Color("#6E6054")
 		if is_root:
-			fill = Color("#3D2B19")
-			border = Color("#F5C16C")
-			fg = Color("#FFE3A8")
-		elif aff:
-			fill = Color(bcol.r * 0.25, bcol.g * 0.25, bcol.b * 0.25, 1.0)
-			border = bcol.lightened(0.22)
-			fg = bcol.lightened(0.32)
+			fill = Color("#3F2C19")
+			border = Color("#F6C36E")
+			fg = Color("#FFE6AE")
 		elif cur_lv > 0:
-			fill = Color(bcol.r * 0.16, bcol.g * 0.16, bcol.b * 0.16, 1.0)
-			border = bcol
-			fg = bcol.lightened(0.15)
+			fill = Color(bcol.r * 0.18 + 0.08, bcol.g * 0.18 + 0.06, bcol.b * 0.18 + 0.04, 1.0)
+			border = bcol.lightened(0.18)
+			fg = bcol.lightened(0.35)
+		elif aff:
+			fill = Color(bcol.r * 0.22 + 0.08, bcol.g * 0.22 + 0.06, bcol.b * 0.22 + 0.04, 1.0)
+			border = bcol.lightened(0.28)
+			fg = bcol.lightened(0.40)
 		elif unl:
 			fill = Color("#211A14")
-			border = Color(b_hex, 0.58)
-			fg = Color("#E5D6C5")
+			border = Color(b_hex, 0.65)
+			fg = Color("#E8D8C6")
 		else:
-			fill = Color("#19130F")
-			border = Color("#352B24")
-			fg = Color("#574C43")
+			fill = Color("#18130F")
+			border = Color("#3A3028")
+			fg = Color("#63574D")
 
-		# Layered soft outer neon bloom
-		if is_root or aff or cur_lv > 0 or nid == _selected_id:
-			var bloom_a := 0.22 if (aff or nid == _selected_id) else 0.11
-			for layer in [14.0, 7.0]:
+		# Multi-layer soft neon outer bloom (4 soft concentric rings!)
+		if is_root or cur_lv > 0 or aff or is_sel:
+			var base_a := 0.22 if (is_sel or aff) else (0.16 if is_root else 0.12)
+			for ring in [[22.0, 0.24], [15.0, 0.42], [9.0, 0.70], [4.5, 1.0]]:
 				var gs := StyleBoxFlat.new()
-				gs.bg_color = Color(bcol, bloom_a * (0.5 if layer > 10.0 else 1.0))
-				gs.set_corner_radius_all(int(round(26.0 * _zoom)))
-				var pad: float = layer * _zoom
+				gs.bg_color = Color(bcol, base_a * float(ring[1]))
+				gs.set_corner_radius_all(int(round((28.0 + float(ring[0]) * 0.45) * _zoom)))
+				var pad: float = float(ring[0]) * _zoom
 				_canvas_ctrl.draw_style_box(gs, Rect2(pos - Vector2(h + pad, h + pad), Vector2((h + pad) * 2.0, (h + pad) * 2.0)))
+
+		# Double outer highlight frame on currently selected node (like Cucchiaino in mockup!)
+		if is_sel and not is_root:
+			var sel_st := StyleBoxFlat.new()
+			sel_st.bg_color = Color(0, 0, 0, 0)
+			sel_st.border_color = Color(bcol.lightened(0.35), 0.72)
+			sel_st.set_border_width_all(maxi(2, int(round(2.5 * _zoom))))
+			sel_st.set_corner_radius_all(int(round(30.0 * _zoom)))
+			var spad := 10.0 * _zoom
+			_canvas_ctrl.draw_style_box(sel_st, Rect2(pos - Vector2(h + spad, h + spad), Vector2((h + spad) * 2.0, (h + spad) * 2.0)))
 
 		var node_st := StyleBoxFlat.new()
 		node_st.bg_color = fill
-		node_st.border_color = Color("#FFF6E6") if nid == _selected_id else border
-		node_st.set_border_width_all(maxi(2, int(round((3.8 if (aff or nid == _selected_id or is_root) else 2.4) * _zoom))))
+		node_st.border_color = Color("#FFF6E6") if is_sel else border
+		node_st.set_border_width_all(maxi(2, int(round((3.8 if (is_sel or aff or cur_lv > 0 or is_root) else 2.4) * _zoom))))
 		node_st.set_corner_radius_all(int(round(24.0 * _zoom)))
 		_canvas_ctrl.draw_style_box(node_st, Rect2(pos - Vector2(h, h), Vector2(h * 2.0, h * 2.0)))
 
 		if is_root:
-			# Center FONDO solar medallion matching mockup!
-			_canvas_ctrl.draw_arc(pos + Vector2(0, -10.0 * _zoom), 16.0 * _zoom, 0.0, TAU, 20, fg, 3.0 * _zoom, true)
-			_canvas_ctrl.draw_circle(pos + Vector2(0, -10.0 * _zoom), 6.0 * _zoom, fg)
-			var fsz := maxi(13, int(round(17.0 * _zoom)))
+			# Center FONDO solar wheel medallion matching mockup 1:1
+			var sc := pos + Vector2(0, -12.0 * _zoom)
+			var sr := 21.0 * _zoom
+			_canvas_ctrl.draw_arc(sc, sr, 0.0, TAU, 24, fg, 3.2 * _zoom, true)
+			_canvas_ctrl.draw_arc(sc, sr * 0.45, 0.0, TAU, 16, fg, 2.4 * _zoom, true)
+			for k in range(8):
+				var a := float(k) * TAU / 8.0
+				_canvas_ctrl.draw_line(sc + Vector2(cos(a), sin(a)) * (sr * 0.48), sc + Vector2(cos(a), sin(a)) * (sr * 0.96), fg, 2.4 * _zoom, true)
+			var fsz := maxi(14, int(round(19.0 * _zoom)))
 			var tsz := _ui_font.get_string_size("FONDO", HORIZONTAL_ALIGNMENT_CENTER, -1, fsz)
-			_canvas_ctrl.draw_string(_ui_font, pos + Vector2(-tsz.x * 0.5, 28.0 * _zoom), "FONDO", HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, fg)
+			_canvas_ctrl.draw_string(_ui_font, pos + Vector2(-tsz.x * 0.5, 34.0 * _zoom), "FONDO", HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, fg)
 		else:
-			_draw_vector_icon(pos + Vector2(0, -4.0 * _zoom), 20.0 * _zoom, str(n.get("icon", "")), fg, unl)
-			# Level pill tag cleanly docked at bottom of card
+			_draw_vector_icon(pos + Vector2(0, -5.0 * _zoom), 24.0 * _zoom, str(n.get("icon", "")), fg)
+
+			# Level pill tag cleanly docked ON the bottom edge of the squircle (exact match to mockup!)
 			var lv_txt := "Liv. %d/%d" % [cur_lv, max_lv]
-			var bsize := maxi(11, int(round(14.0 * _zoom)))
+			var bsize := maxi(11, int(round(14.5 * _zoom)))
 			var lsz := _ui_font.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, bsize)
-			var bp := pos + Vector2(0, h + 10.0 * _zoom)
+			var bp := pos + Vector2(0, h + 1.0 * _zoom)
+			var lit := cur_lv > 0 or aff
 			var pill_st := StyleBoxFlat.new()
-			pill_st.bg_color = bcol if (aff or cur_lv > 0) else Color("#241C16")
+			pill_st.bg_color = bcol if lit else Color("#251D17")
+			pill_st.border_color = Color("#120D0A")
+			pill_st.set_border_width_all(maxi(1, int(round(1.5 * _zoom))))
 			pill_st.set_corner_radius_all(int(round(10.0 * _zoom)))
-			_canvas_ctrl.draw_style_box(pill_st, Rect2(bp - Vector2(lsz.x * 0.5 + 10.0, bsize * 0.72), Vector2(lsz.x + 20.0, bsize + 7.0)))
-			var lcol := Color("#1E1306") if (aff or cur_lv > 0) else Color("#9C8E80")
-			_canvas_ctrl.draw_string(_ui_font, bp + Vector2(-lsz.x * 0.5, bsize * 0.24), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, bsize, lcol)
+			_canvas_ctrl.draw_style_box(pill_st, Rect2(bp - Vector2(lsz.x * 0.5 + 11.0 * _zoom, bsize * 0.68), Vector2(lsz.x + 22.0 * _zoom, bsize + 7.0 * _zoom)))
+			var lcol := Color("#1D1206") if lit else Color("#9C8E80")
+			_canvas_ctrl.draw_string(_ui_font, bp + Vector2(-lsz.x * 0.5, bsize * 0.30), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, bsize, lcol)
 
-			# Small corner padlock badge on locked nodes
+			# Circular corner padlock badge on locked nodes (never duplicates icon!)
 			if not unl:
-				var lp := pos + Vector2(h - 6.0 * _zoom, -h + 6.0 * _zoom)
-				_canvas_ctrl.draw_circle(lp, 12.0 * _zoom, Color("#2E251F"))
-				_canvas_ctrl.draw_rect(Rect2(lp + Vector2(-5.0 * _zoom, -2.0 * _zoom), Vector2(10.0 * _zoom, 8.0 * _zoom)), Color("#8E7E70"), true)
-				_canvas_ctrl.draw_arc(lp + Vector2(0, -3.0 * _zoom), 4.0 * _zoom, PI, TAU, 10, Color("#8E7E70"), 2.0 * _zoom, true)
+				var lp := pos + Vector2(h - 4.0 * _zoom, -h + 4.0 * _zoom)
+				_canvas_ctrl.draw_circle(lp, 14.0 * _zoom, Color("#312720"))
+				_canvas_ctrl.draw_arc(lp, 14.0 * _zoom, 0.0, TAU, 16, Color("#57483C"), 1.6 * _zoom, true)
+				_canvas_ctrl.draw_rect(Rect2(lp + Vector2(-5.5 * _zoom, -1.5 * _zoom), Vector2(11.0 * _zoom, 8.5 * _zoom)), Color("#A59688"), true)
+				_canvas_ctrl.draw_arc(lp + Vector2(0, -2.5 * _zoom), 4.2 * _zoom, PI, TAU, 10, Color("#A59688"), 2.2 * _zoom, true)
 
 
-func _draw_vector_icon(c: Vector2, r: float, icon: String, col: Color, unlocked: bool) -> void:
-	var w := maxf(2.2, r * 0.14)
-	if not unlocked:
-		_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.25), r * 0.36, PI, TAU, 12, col, w, true)
-		_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.52, -r * 0.15), Vector2(r * 1.04, r * 0.85)), col, false, w)
-		_canvas_ctrl.draw_circle(c + Vector2(0, r * 0.25), r * 0.12, col)
-		return
+func _draw_vector_icon(c: Vector2, r: float, icon: String, col: Color) -> void:
+	var w := maxf(2.2, r * 0.13)
 	match icon:
 		"hand":
-			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.05), Vector2(r * 0.9, r * 0.72)), col, false, w)
-			for fx in [-0.32, -0.1, 0.12, 0.34]:
-				_canvas_ctrl.draw_line(c + Vector2(r * fx, -r * 0.05), c + Vector2(r * fx, -r * 0.72), col, w, true)
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.44, -r * 0.04), Vector2(r * 0.88, r * 0.68)), col, false, w)
+			for fx in [-0.32, -0.10, 0.12, 0.34]:
+				_canvas_ctrl.draw_line(c + Vector2(r * fx, -r * 0.04), c + Vector2(r * fx, -r * 0.72), col, w, true)
 		"jar":
-			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.34, -r * 0.72), Vector2(r * 0.68, r * 0.24)), col, false, w)
-			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.50, -r * 0.42), Vector2(r * 1.0, r * 1.12)), col, false, w)
-			_canvas_ctrl.draw_line(c + Vector2(-r * 0.46, r * 0.25), c + Vector2(r * 0.46, r * 0.25), col, w, true)
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.34, -r * 0.74), Vector2(r * 0.68, r * 0.24)), col, false, w)
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.50, -r * 0.44), Vector2(r * 1.00, r * 1.12)), col, false, w)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.45, r * 0.24), c + Vector2(r * 0.45, r * 0.24), col, w, true)
+		"grip":
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.55, r * 0.55), c + Vector2(r * 0.55, -r * 0.55), col, w * 1.35, true)
+			_canvas_ctrl.draw_arc(c + Vector2(r * 0.48, -r * 0.48), r * 0.28, 0.0, TAU, 14, col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.20, r * 0.20), c + Vector2(-r * 0.48, -r * 0.08), col, w, true)
 		"pulley":
-			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.35), r * 0.35, 0.0, TAU, 16, col, w, true)
-			_canvas_ctrl.draw_circle(c + Vector2(0, -r * 0.35), r * 0.10, col)
-			_canvas_ctrl.draw_line(c + Vector2(-r * 0.35, -r * 0.35), c + Vector2(-r * 0.35, r * 0.55), col, w, true)
-			_canvas_ctrl.draw_line(c + Vector2(r * 0.35, -r * 0.35), c + Vector2(r * 0.35, r * 0.30), col, w, true)
-			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.55, r * 0.35), Vector2(r * 0.42, r * 0.38)), col, false, w)
+			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.36), r * 0.36, 0.0, TAU, 16, col, w, true)
+			_canvas_ctrl.draw_circle(c + Vector2(0, -r * 0.36), r * 0.11, col)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.36, -r * 0.36), c + Vector2(-r * 0.36, r * 0.50), col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(r * 0.36, -r * 0.36), c + Vector2(r * 0.36, r * 0.30), col, w, true)
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.58, r * 0.34), Vector2(r * 0.44, r * 0.40)), col, false, w)
 		"grain":
-			_canvas_ctrl.draw_circle(c + Vector2(-r * 0.35, r * 0.25), r * 0.25, col)
-			_canvas_ctrl.draw_circle(c + Vector2(r * 0.38, r * 0.18), r * 0.22, col)
-			_canvas_ctrl.draw_circle(c + Vector2(0.0, -r * 0.35), r * 0.28, col)
+			_canvas_ctrl.draw_circle(c + Vector2(-r * 0.35, r * 0.25), r * 0.24, col)
+			_canvas_ctrl.draw_circle(c + Vector2(r * 0.38, r * 0.18), r * 0.21, col)
+			_canvas_ctrl.draw_circle(c + Vector2(0.0, -r * 0.35), r * 0.27, col)
 		"spoon":
-			_canvas_ctrl.draw_circle(c + Vector2(r * 0.35, -r * 0.38), r * 0.36, col)
-			_canvas_ctrl.draw_line(c + Vector2(r * 0.1, -r * 0.12), c + Vector2(-r * 0.65, r * 0.65), col, w * 1.3, true)
+			_canvas_ctrl.draw_arc(c + Vector2(r * 0.36, -r * 0.38), r * 0.34, 0.0, TAU, 16, col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(r * 0.12, -r * 0.14), c + Vector2(-r * 0.64, r * 0.64), col, w * 1.25, true)
 		"trowel":
-			var pts := PackedVector2Array([c + Vector2(0, -r * 0.75), c + Vector2(r * 0.52, r * 0.15), c + Vector2(-r * 0.52, r * 0.15), c + Vector2(0, -r * 0.75)])
+			var pts := PackedVector2Array([c + Vector2(r * 0.55, -r * 0.65), c + Vector2(r * 0.15, r * 0.22), c + Vector2(-r * 0.32, -r * 0.25), c + Vector2(r * 0.55, -r * 0.65)])
 			_canvas_ctrl.draw_polyline(pts, col, w, true)
-			_canvas_ctrl.draw_line(c + Vector2(0, r * 0.15), c + Vector2(0, r * 0.75), col, w * 1.2, true)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.08, r * 0.02), c + Vector2(-r * 0.62, r * 0.58), col, w * 1.25, true)
 		"shovel":
-			_canvas_ctrl.draw_line(c + Vector2(-r * 0.55, -r * 0.55), c + Vector2(r * 0.25, r * 0.25), col, w * 1.2, true)
-			_canvas_ctrl.draw_rect(Rect2(c + Vector2(r * 0.05, r * 0.05), Vector2(r * 0.58, r * 0.58)), col, false, w)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.58, r * 0.58), c + Vector2(r * 0.24, -r * 0.24), col, w * 1.2, true)
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(r * 0.08, -r * 0.66), Vector2(r * 0.54, r * 0.54)), col, false, w)
 		"bucket":
-			var pts := PackedVector2Array([c + Vector2(-r * 0.6, -r * 0.25), c + Vector2(r * 0.6, -r * 0.25), c + Vector2(r * 0.42, r * 0.65), c + Vector2(-r * 0.42, r * 0.65), c + Vector2(-r * 0.6, -r * 0.25)])
+			var pts := PackedVector2Array([c + Vector2(-r * 0.58, -r * 0.22), c + Vector2(r * 0.58, -r * 0.22), c + Vector2(r * 0.42, r * 0.64), c + Vector2(-r * 0.42, r * 0.64), c + Vector2(-r * 0.58, -r * 0.22)])
 			_canvas_ctrl.draw_polyline(pts, col, w, true)
-			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.25), r * 0.52, PI, TAU, 14, col, w, true)
+			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.22), r * 0.50, PI, TAU, 14, col, w, true)
 		"wheelbarrow":
-			_canvas_ctrl.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.7, -r * 0.35), c + Vector2(r * 0.55, -r * 0.35), c + Vector2(r * 0.35, r * 0.25), c + Vector2(-r * 0.4, r * 0.25)]), col, w, true)
-			_canvas_ctrl.draw_circle(c + Vector2(r * 0.45, r * 0.5), r * 0.24, col)
+			_canvas_ctrl.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.72, -r * 0.32), c + Vector2(r * 0.55, -r * 0.32), c + Vector2(r * 0.34, r * 0.24), c + Vector2(-r * 0.40, r * 0.24)]), col, w, true)
+			_canvas_ctrl.draw_arc(c + Vector2(r * 0.46, r * 0.48), r * 0.24, 0.0, TAU, 14, col, w, true)
 		"bolt":
-			var pts := PackedVector2Array([c + Vector2(r * 0.15, -r * 0.78), c + Vector2(-r * 0.42, r * 0.06), c + Vector2(r * 0.05, r * 0.06), c + Vector2(-r * 0.18, r * 0.78), c + Vector2(r * 0.46, -r * 0.12), c + Vector2(-r * 0.02, -r * 0.12), c + Vector2(r * 0.15, -r * 0.78)])
+			var pts := PackedVector2Array([c + Vector2(r * 0.16, -r * 0.78), c + Vector2(-r * 0.42, r * 0.06), c + Vector2(r * 0.05, r * 0.06), c + Vector2(-r * 0.18, r * 0.78), c + Vector2(r * 0.46, -r * 0.12), c + Vector2(-r * 0.02, -r * 0.12), c + Vector2(r * 0.16, -r * 0.78)])
 			_canvas_ctrl.draw_polyline(pts, col, w, true)
-		"throw", "sling":
-			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.15), r * 0.52, 0.0, PI, 14, col, w, true)
-			_canvas_ctrl.draw_line(c + Vector2(0, r * 0.37), c + Vector2(0, r * 0.78), col, w, true)
-			_canvas_ctrl.draw_line(c + Vector2(-r * 0.52, -r * 0.15), c + Vector2(-r * 0.52, -r * 0.68), col, w, true)
-			_canvas_ctrl.draw_line(c + Vector2(r * 0.52, -r * 0.15), c + Vector2(r * 0.52, -r * 0.68), col, w, true)
+		"sling", "throw":
+			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.14), r * 0.48, 0.0, PI, 14, col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(0, r * 0.34), c + Vector2(0, r * 0.76), col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.48, -r * 0.14), c + Vector2(-r * 0.48, -r * 0.66), col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(r * 0.48, -r * 0.14), c + Vector2(r * 0.48, -r * 0.66), col, w, true)
+		"series":
+			for k in range(3):
+				var ox := (float(k) - 1.0) * r * 0.42
+				_canvas_ctrl.draw_polyline(PackedVector2Array([c + Vector2(ox - r * 0.18, -r * 0.45), c + Vector2(ox + r * 0.18, 0.0), c + Vector2(ox - r * 0.18, r * 0.45)]), col, w, true)
 		"sieve":
-			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.1), r * 0.65, 0.0, PI, 16, col, w, true)
-			_canvas_ctrl.draw_line(c + Vector2(-r * 0.68, -r * 0.1), c + Vector2(r * 0.68, -r * 0.1), col, w, true)
-			for dx in [-0.25, 0.0, 0.25]:
-				_canvas_ctrl.draw_circle(c + Vector2(r * dx, r * 0.22), r * 0.08, col)
+			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.12), r * 0.64, 0.0, PI, 16, col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.68, -r * 0.12), c + Vector2(r * 0.68, -r * 0.12), col, w, true)
+			for dx in [-0.26, 0.0, 0.26]:
+				_canvas_ctrl.draw_circle(c + Vector2(r * dx, r * 0.24), r * 0.08, col)
 		"gold", "gem":
-			var pts := PackedVector2Array([c + Vector2(0, -r * 0.72), c + Vector2(r * 0.62, -r * 0.15), c + Vector2(0, r * 0.75), c + Vector2(-r * 0.62, -r * 0.15), c + Vector2(0, -r * 0.72)])
+			var pts := PackedVector2Array([c + Vector2(0, -r * 0.70), c + Vector2(r * 0.62, -r * 0.16), c + Vector2(0, r * 0.74), c + Vector2(-r * 0.62, -r * 0.16), c + Vector2(0, -r * 0.70)])
+			_canvas_ctrl.draw_polyline(pts, col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.60, -r * 0.16), c + Vector2(r * 0.60, -r * 0.16), col, w * 0.85, true)
+		"star":
+			var pts := PackedVector2Array()
+			for k in range(11):
+				var a := -PI * 0.5 + float(k) * TAU / 10.0
+				var rad := r * (0.74 if (k % 2 == 0) else 0.34)
+				pts.append(c + Vector2(cos(a), sin(a)) * rad)
 			_canvas_ctrl.draw_polyline(pts, col, w, true)
 		"ant", "legs", "pack":
-			_canvas_ctrl.draw_circle(c + Vector2(0, -r * 0.45), r * 0.22, col)
-			_canvas_ctrl.draw_circle(c, r * 0.24, col)
-			_canvas_ctrl.draw_circle(c + Vector2(0, r * 0.48), r * 0.28, col)
-			for dy in [-0.12, 0.12]:
-				_canvas_ctrl.draw_line(c + Vector2(-r * 0.62, r * (dy - 0.2)), c + Vector2(r * 0.62, r * (dy + 0.2)), col, w * 0.85, true)
+			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.44), r * 0.20, 0.0, TAU, 12, col, w, true)
+			_canvas_ctrl.draw_arc(c, r * 0.22, 0.0, TAU, 12, col, w, true)
+			_canvas_ctrl.draw_arc(c + Vector2(0, r * 0.48), r * 0.26, 0.0, TAU, 12, col, w, true)
+			for dy in [-0.15, 0.15]:
+				_canvas_ctrl.draw_line(c + Vector2(-r * 0.62, r * (dy - 0.18)), c + Vector2(-r * 0.22, r * dy), col, w * 0.85, true)
+				_canvas_ctrl.draw_line(c + Vector2(r * 0.62, r * (dy - 0.18)), c + Vector2(r * 0.22, r * dy), col, w * 0.85, true)
 		"mole", "claw":
-			_canvas_ctrl.draw_arc(c + Vector2(0, r * 0.35), r * 0.62, PI, TAU, 16, col, w, true)
-			_canvas_ctrl.draw_line(c + Vector2(-r * 0.65, r * 0.35), c + Vector2(r * 0.65, r * 0.35), col, w, true)
+			_canvas_ctrl.draw_arc(c + Vector2(0, r * 0.34), r * 0.62, PI, TAU, 16, col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.64, r * 0.34), c + Vector2(r * 0.64, r * 0.34), col, w, true)
 			_canvas_ctrl.draw_circle(c + Vector2(-r * 0.22, r * 0.02), r * 0.09, col)
 			_canvas_ctrl.draw_circle(c + Vector2(r * 0.22, r * 0.02), r * 0.09, col)
+		"conveyor":
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.70, r * 0.18), Vector2(r * 1.40, r * 0.34)), col, false, w)
+			_canvas_ctrl.draw_circle(c + Vector2(-r * 0.45, r * 0.35), r * 0.10, col)
+			_canvas_ctrl.draw_circle(c + Vector2(0.0, r * 0.35), r * 0.10, col)
+			_canvas_ctrl.draw_circle(c + Vector2(r * 0.45, r * 0.35), r * 0.10, col)
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.36, -r * 0.48), Vector2(r * 0.56, r * 0.56)), col, false, w)
+		"pump":
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.46, -r * 0.20), Vector2(r * 0.92, r * 0.78)), col, false, w)
+			_canvas_ctrl.draw_line(c + Vector2(0, -r * 0.72), c + Vector2(0, -r * 0.20), col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.35, -r * 0.72), c + Vector2(r * 0.35, -r * 0.72), col, w, true)
+		"excavator":
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.64, r * 0.12), Vector2(r * 0.92, r * 0.42)), col, false, w)
+			_canvas_ctrl.draw_polyline(PackedVector2Array([c + Vector2(r * 0.12, r * 0.12), c + Vector2(r * 0.48, -r * 0.58), c + Vector2(r * 0.76, -r * 0.12)]), col, w, true)
 		"brush":
-			_canvas_ctrl.draw_line(c + Vector2(-r * 0.55, r * 0.55), c + Vector2(r * 0.25, -r * 0.25), col, w * 1.2, true)
-			_canvas_ctrl.draw_rect(Rect2(c + Vector2(r * 0.1, -r * 0.68), Vector2(r * 0.55, r * 0.55)), col, false, w)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.56, r * 0.56), c + Vector2(r * 0.22, -r * 0.22), col, w * 1.25, true)
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(r * 0.08, -r * 0.66), Vector2(r * 0.54, r * 0.54)), col, false, w)
 		"radar":
-			_canvas_ctrl.draw_arc(c, r * 0.65, 0.0, TAU, 20, col, w, true)
-			_canvas_ctrl.draw_arc(c, r * 0.35, 0.0, TAU, 16, col, w * 0.85, true)
+			_canvas_ctrl.draw_arc(c, r * 0.66, 0.0, TAU, 20, col, w, true)
+			_canvas_ctrl.draw_arc(c, r * 0.36, 0.0, TAU, 16, col, w * 0.85, true)
 			_canvas_ctrl.draw_line(c, c + Vector2(r * 0.48, -r * 0.48), col, w, true)
+		"clover":
+			for off in [Vector2(-0.28, -0.28), Vector2(0.28, -0.28), Vector2(-0.28, 0.28), Vector2(0.28, 0.28)]:
+				_canvas_ctrl.draw_arc(c + off * r, r * 0.30, 0.0, TAU, 14, col, w, true)
 		_:
 			_canvas_ctrl.draw_arc(c, r * 0.52, 0.0, TAU, 18, col, w, true)
 			_canvas_ctrl.draw_circle(c, r * 0.16, col)
@@ -460,37 +553,59 @@ func _draw_vector_icon(c: Vector2, r: float, icon: String, col: Color, unlocked:
 
 func _on_canvas_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
+		var idx: int = event.index
 		if event.pressed:
-			_dragging = true
-			_drag_moved = false
-			_drag_start_pos = event.position
-			_last_drag_pos = event.position
+			if idx == 0 and _touches.has(0):
+				_touches.clear()
+			_touches[idx] = event.position
+			if _touches.size() == 1:
+				_drag_moved = false
+				_drag_start_pos = event.position
+				_last_drag_pos = event.position
+			elif _touches.size() == 2:
+				_drag_moved = true
+				var pts: Array = _touches.values()
+				_pinch_prev_dist = maxf(10.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
+				_pinch_prev_mid = ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
 		else:
-			if _dragging and not _drag_moved:
+			if _touches.size() == 1 and _touches.has(idx) and not _drag_moved:
 				_try_select_at(event.position)
-			_dragging = false
+			_touches.erase(idx)
+			_pinch_prev_dist = 0.0
 		_canvas_ctrl.accept_event()
-	elif event is InputEventScreenDrag and _dragging:
-		if event.position.distance_to(_drag_start_pos) > TAP_SLOP_PX:
+	elif event is InputEventScreenDrag:
+		var idx: int = event.index
+		_touches[idx] = event.position
+		if _touches.size() >= 2:
 			_drag_moved = true
-		var delta: Vector2 = event.position - _last_drag_pos
-		_pan += delta
-		_pan = _pan.clamp(Vector2(-820, -1040), Vector2(820, 1040))
-		_last_drag_pos = event.position
-		_canvas_ctrl.queue_redraw()
+			var pts: Array = _touches.values()
+			var dist := maxf(10.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
+			var mid := ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
+			if _pinch_prev_dist > 1.0:
+				_zoom = clampf(_zoom * (dist / _pinch_prev_dist), 0.45, 1.45)
+			_pan = (_pan + (mid - _pinch_prev_mid)).clamp(Vector2(-860, -1100), Vector2(860, 1100))
+			_pinch_prev_dist = dist
+			_pinch_prev_mid = mid
+			_canvas_ctrl.queue_redraw()
+		elif _touches.size() == 1:
+			if event.position.distance_to(_drag_start_pos) > TAP_SLOP_PX:
+				_drag_moved = true
+			_pan = (_pan + (event.position - _last_drag_pos)).clamp(Vector2(-860, -1100), Vector2(860, 1100))
+			_last_drag_pos = event.position
+			_canvas_ctrl.queue_redraw()
 		_canvas_ctrl.accept_event()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_zoom = clampf(_zoom * 1.12, 0.50, 1.45)
+			_zoom = clampf(_zoom * 1.12, 0.45, 1.45)
 			_canvas_ctrl.queue_redraw()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_zoom = clampf(_zoom * 0.88, 0.50, 1.45)
+			_zoom = clampf(_zoom * 0.88, 0.45, 1.45)
 			_canvas_ctrl.queue_redraw()
 
 
 func _try_select_at(pos: Vector2) -> void:
 	var best_id := ""
-	var best_d := NODE_HALF * 1.85 * _zoom
+	var best_d := NODE_HALF * 1.95 * _zoom
 	for n in _state.nodes:
 		var d := pos.distance_to(_node_screen_pos(n))
 		if d < best_d:
@@ -524,13 +639,13 @@ func _update_info_card() -> void:
 	if _state.is_maxed(_selected_id):
 		_buy_btn.text = tr("TREE_MAXED")
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 28))
+		_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 32))
 		_buy_btn.add_theme_color_override("font_disabled_color", Color("#8F8275"))
 	elif not _state.is_unlocked(_selected_id):
 		var pname := tr(str(_state.nodes_by_id[str(n["parent"])]["name_key"]))
 		_buy_btn.text = tr("TREE_LOCKED") % pname
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#261F1A", 28))
+		_buy_btn.add_theme_stylebox_override("disabled", _pill("#261F1A", 32))
 		_buy_btn.add_theme_color_override("font_disabled_color", Color("#7C7064"))
 	else:
 		var cost := _state.cost_of(_selected_id)
@@ -538,11 +653,11 @@ func _update_info_card() -> void:
 		var can := _state.can_buy(_selected_id)
 		_buy_btn.disabled = not can
 		if can:
-			_buy_btn.add_theme_stylebox_override("normal", _pill("#F4B254", 30, "#FFE2A6", 2))
-			_buy_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 30, "#F5BE69", 2))
+			_buy_btn.add_theme_stylebox_override("normal", _pill("#F6B452", 34, "#FFE5A8", 2))
+			_buy_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 34, "#F5BE69", 2))
 			_buy_btn.add_theme_color_override("font_color", Color("#261505"))
 		else:
-			_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 28))
+			_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 32))
 			_buy_btn.add_theme_color_override("font_disabled_color", Color("#988B7D"))
 
 

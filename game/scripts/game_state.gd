@@ -26,6 +26,8 @@ var levels: Dictionary = {"mano": 1}
 var found_relics: Array = [] # Array of fragment IDs ("frag_1" .. "frag_8")
 var relic_seed: int = 42077
 var lore_seen: bool = false
+var lore_parallax_seen: bool = false
+var pyramid_exterior_freed: bool = false
 var ending_completed: bool = false
 var settings: Dictionary = {
 	"audio": true,
@@ -133,7 +135,7 @@ func get_relic_bonuses() -> Dictionary:
 
 
 func is_pyramid_uncovered() -> bool:
-	return current_sector >= total_sectors - 1 and sector_sold >= grains_per_sector
+	return current_sector >= total_sectors - 1 and (pyramid_exterior_freed or sector_sold >= grains_per_sector)
 
 
 func can_assemble_pyramid() -> bool:
@@ -156,6 +158,7 @@ func reset_progress() -> void:
 	play_time = 0.0
 	levels = {"mano": 1}
 	found_relics.clear()
+	pyramid_exterior_freed = false
 	ending_completed = false
 	var r := RandomNumberGenerator.new()
 	r.randomize()
@@ -337,6 +340,8 @@ func to_dict() -> Dictionary:
 		"found_relics": found_relics.duplicate(),
 		"relic_seed": relic_seed,
 		"lore_seen": lore_seen,
+		"lore_parallax_seen": lore_parallax_seen,
+		"pyramid_exterior_freed": pyramid_exterior_freed,
 		"ending_completed": ending_completed,
 		"settings": settings.duplicate(),
 	}
@@ -352,6 +357,8 @@ func from_dict(d: Dictionary) -> void:
 	play_time = maxf(0.0, float(d.get("play_time", 0.0)))
 	relic_seed = int(d.get("relic_seed", 42077))
 	lore_seen = bool(d.get("lore_seen", false))
+	lore_parallax_seen = bool(d.get("lore_parallax_seen", false))
+	pyramid_exterior_freed = bool(d.get("pyramid_exterior_freed", false))
 	ending_completed = bool(d.get("ending_completed", false))
 	var fr = d.get("found_relics", [])
 	if typeof(fr) == TYPE_ARRAY:

@@ -58,10 +58,16 @@ public:
 
 	// Removes up to max_count nearest grains within radius of (x, y) and wakes neighbours. Returns removed count.
 	int scoop_at(float x, float y, float radius, int max_count);
+	// Returns true if (x, y) is near exposed surface/open air (not buried deep under solid compacted sand).
+	bool is_point_exposed(float x, float y, float radius) const;
 	// Removes up to max_count grains near the current top of the pile (used by off-screen machines). Returns removed count.
 	int take_surface_grains(int max_count);
 	// Counts live grains inside world rectangle [x0,x1] x [y0,y1] (used to check if a buried relic is uncovered).
 	int count_grains_in_rect(float x0, float y0, float x1, float y1) const;
+	// Configures the solid buried pyramid at the bottom of the shaft (carves interior grains and blocks entry).
+	void set_pyramid_solid(bool enabled, float apex_x, float apex_y, float base_half_w, float base_y);
+	// Counts live grains still covering the exterior slopes and apex of the pyramid.
+	int count_grains_covering_pyramid() const;
 	int64_t remaining_count() const { return remaining_; }
 
 	void set_pusher(bool active, float x, float y, float radius);
@@ -113,6 +119,7 @@ private:
 	void substep(float h);
 	void solve_contacts(int32_t i, float h2inv_unused);
 	void solve_bounds(int32_t i);
+	void solve_pyramid(int32_t i);
 	void solve_pusher(int32_t i);
 	void apply_friction(int32_t i, int32_t j, float nx, float ny, float pen, float si, float sj);
 	void update_sleep();
@@ -145,6 +152,8 @@ private:
 	int64_t held_ = -1;
 	bool pusher_on_ = false;
 	float pusher_x_ = 0, pusher_y_ = 0, pusher_r_ = 0;
+	bool pyramid_on_ = false;
+	float pyr_ax_ = 0, pyr_ay_ = 0, pyr_hw_ = 0, pyr_by_ = 0;
 	uint32_t rng_ = 1;
 };
 

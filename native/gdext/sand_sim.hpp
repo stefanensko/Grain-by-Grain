@@ -27,8 +27,11 @@ public:
 	void discard_held();
 	int64_t get_held_id() const;
 	int scoop_at(Vector2 pos, float radius, int max_count);
+	bool is_point_exposed(Vector2 pos, float radius) const;
 	int take_surface_grains(int max_count);
 	int count_grains_in_rect(float x0, float y0, float x1, float y1) const;
+	void set_pyramid_solid(bool enabled, float apex_x, float apex_y, float base_half_w, float base_y);
+	int count_grains_covering_pyramid() const;
 	int64_t get_remaining_count() const;
 	void set_pusher(bool active, Vector2 pos, float radius);
 	void set_awake_budget(int budget);

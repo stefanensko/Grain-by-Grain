@@ -101,6 +101,7 @@ void SandWorld::init(int64_t count, const SandParams &params, uint32_t seed) {
 	remaining_ = n_;
 	top_scan_row_ = cell_y(pile_top_);
 	held_ = -1;
+	pyramid_on_ = false;
 	stats_ = SandStats();
 	stats_.total = n_;
 }
@@ -376,6 +377,91 @@ int SandWorld::count_grains_in_rect(float x0, float y0, float x1, float y1) cons
 	return cnt;
 }
 
+bool SandWorld::is_point_exposed(float px, float py, float radius) const {
+	// Near the top surface of the pile is always exposed
+	if (py <= pile_top_ + std::max(22.0f, radius * 2.2f)) return true;
+	// Check a probe window directly above (px, py): if solidly hex-packed, the point is buried in compact lower strata!
+	const float hw = std::max(10.0f, radius * 0.9f);
+	const float ph = std::max(24.0f, radius * 2.2f);
+	const float x0 = std::max(2.0f, px - hw);
+	const float x1 = std::min(p_.width - 2.0f, px + hw);
+	const float y0 = std::max(0.0f, py - ph);
+	const float y1 = std::min(height_, py);
+	const float area = (x1 - x0) * (y1 - y0);
+	if (area <= 1.0f) return true;
+	const float solid_density = 1.0f / (4.10f * p_.r_base * p_.r_base);
+	const int expected_solid = (int)(area * solid_density);
+	const int actual = count_grains_in_rect(x0, y0, x1, y1);
+	return actual < (int)(expected_solid * 0.76f);
+}
+
+void SandWorld::set_pyramid_solid(bool enabled, float apex_x, float apex_y, float base_half_w, float base_y) {
+	pyramid_on_ = enabled;
+	pyr_ax_ = apex_x;
+	pyr_ay_ = apex_y;
+	pyr_hw_ = base_half_w;
+	pyr_by_ = base_y;
+	if (!enabled || base_y <= apex_y || base_half_w <= 1.0f) return;
+
+	// Carve out any grains spawned strictly inside the stone pyramid body so sand buries its exterior only.
+	const float inv_h = 1.0f / (pyr_by_ - pyr_ay_);
+	const int cy0 = cell_y(pyr_ay_ - 2.0f), cy1 = cell_y(pyr_by_ + 2.0f);
+	const int cx0 = cell_x(pyr_ax_ - pyr_hw_ - 2.0f), cx1 = cell_x(pyr_ax_ + pyr_hw_ + 2.0f);
+	std::vector<int32_t> to_remove;
+	for (int cy = cy0; cy <= cy1; ++cy) {
+		for (int cx = cx0; cx <= cx1; ++cx) {
+			for (int32_t j = head1_[(size_t)cy * gw_ + cx]; j >= 0; j = next1_[j]) {
+				if (y_[j] >= pyr_ay_ && y_[j] <= pyr_by_) {
+					const float t = (y_[j] - pyr_ay_) * inv_h;
+					const float hw = pyr_hw_ * t;
+					if (std::fabs(x_[j] - pyr_ax_) <= hw) to_remove.push_back(j);
+				}
+			}
+		}
+	}
+	for (int32_t j : to_remove) {
+		if (state_[j] == SLEEP) {
+			remove_sleeper(j);
+			state_[j] = REMOVED;
+			if (remaining_ > 0) remaining_--;
+		}
+	}
+}
+
+int SandWorld::count_grains_covering_pyramid() const {
+	if (!pyramid_on_ || pyr_by_ <= pyr_ay_) return 0;
+	const float inv_h = 1.0f / (pyr_by_ - pyr_ay_);
+	const float shell = 26.0f;
+	const float x0 = std::max(0.0f, pyr_ax_ - pyr_hw_ - shell);
+	const float x1 = std::min(p_.width, pyr_ax_ + pyr_hw_ + shell);
+	const float y0 = std::max(0.0f, pyr_ay_ - 34.0f);
+	const float y1 = std::min(height_, pyr_by_);
+	int cnt = 0;
+	const int cx0 = cell_x(x0), cx1 = cell_x(x1);
+	const int cy0 = cell_y(y0), cy1 = cell_y(y1);
+	auto inside_shell = [&](float gx, float gy) -> bool {
+		if (gy < y0 || gy > y1) return false;
+		if (gy < pyr_ay_) {
+			return std::fabs(gx - pyr_ax_) <= pyr_hw_ * 0.65f;
+		}
+		const float t = (gy - pyr_ay_) * inv_h;
+		const float hw = pyr_hw_ * t;
+		const float dx = std::fabs(gx - pyr_ax_);
+		return dx >= hw - 2.0f && dx <= hw + shell;
+	};
+	for (int cy = cy0; cy <= cy1; ++cy) {
+		for (int cx = cx0; cx <= cx1; ++cx) {
+			for (int32_t j = head1_[(size_t)cy * gw_ + cx]; j >= 0; j = next1_[j]) {
+				if (inside_shell(x_[j], y_[j])) cnt++;
+			}
+		}
+	}
+	for (int32_t j : awake_) {
+		if (inside_shell(x_[j], y_[j])) cnt++;
+	}
+	return cnt;
+}
+
 void SandWorld::set_pusher(bool active, float x, float y, float radius) {
 	pusher_on_ = active;
 	pusher_x_ = x;
@@ -476,6 +562,30 @@ void SandWorld::solve_bounds(int32_t i) {
 	if ((pen = y_[i] - (height_ - r)) > 0.0f) { y_[i] -= pen; apply_friction(i, -1, 0.0f, -1.0f, pen, 1.0f, 0.0f); }
 }
 
+void SandWorld::solve_pyramid(int32_t i) {
+	if (!pyramid_on_ || pyr_by_ <= pyr_ay_) return;
+	const float r = r_[i];
+	if (y_[i] + r < pyr_ay_ || y_[i] - r > pyr_by_) return;
+	const float H = pyr_by_ - pyr_ay_;
+	const float t = std::min(1.0f, std::max(0.0f, (y_[i] - pyr_ay_) / H));
+	const float hw = pyr_hw_ * t;
+	const float dx = x_[i] - pyr_ax_;
+	if (std::fabs(dx) >= hw + r) return;
+	// Push grain outward along the nearest sloped face normal so sand slides cleanly off the pyramid exterior!
+	const float sgn = (dx >= 0.0f) ? 1.0f : -1.0f;
+	const float len = std::sqrt(H * H + pyr_hw_ * pyr_hw_);
+	const float nx = sgn * (H / len);
+	const float ny = -(pyr_hw_ / len);
+	const float dist_signed = (x_[i] - pyr_ax_) * nx + (y_[i] - pyr_ay_) * ny;
+	const float pen = r - dist_signed;
+	if (pen > 0.0f) {
+		x_[i] += nx * pen;
+		y_[i] += ny * pen;
+		flags_[i] |= 2;
+		apply_friction(i, -1, nx, ny, pen, 1.0f, 0.0f);
+	}
+}
+
 void SandWorld::solve_pusher(int32_t i) {
 	const float dx = x_[i] - pusher_x_, dy = y_[i] - pusher_y_;
 	const float rr = r_[i] + pusher_r_;
@@ -510,11 +620,15 @@ void SandWorld::substep(float h) {
 	for (int it = 0; it < p_.iterations; ++it) {
 		for (int32_t i : awake_) {
 			solve_contacts(i, h);
+			if (pyramid_on_) solve_pyramid(i);
 			solve_bounds(i);
 			if (pusher_on_) solve_pusher(i);
 		}
 	}
-	for (int32_t i : awake_) solve_bounds(i); // walls always win
+	for (int32_t i : awake_) {
+		if (pyramid_on_) solve_pyramid(i);
+		solve_bounds(i); // walls always win
+	}
 	const float inv_h = 1.0f / h;
 	for (int32_t i : awake_) {
 		const float dmp = (flags_[i] & 2) ? p_.contact_damping : p_.damping;

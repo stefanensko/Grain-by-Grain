@@ -10,7 +10,8 @@ All assets in FONDO are either original/procedurally generated or free-licensed 
 | Apothecary Glass Jar Sprite | `game/assets/textures/glass_jar.png` | Original AI-generated 2.5D glass jar artwork with custom alpha extraction | Project license (original) |
 | Sunlit Sandstone Fornace Alcove | `game/assets/textures/furnace_alcove.png` | Original AI-generated 2.5D sandstone furnace cavern header | Project license (original) |
 | Stratified Sandstone Rock Wall | `game/assets/textures/sandstone_wall.png` | Original AI-generated seamless 2.5D sandstone canyon rock wall | Project license (original) |
-| Parallax Ending Illustrations (3 slides) | `game/assets/textures/ending_1.jpg`, `ending_2.jpg`, `ending_3.jpg` | Original AI-generated painterly 2.5D illustrations for the Pyramid finale | Project license (original) |
+| Parallax Lore & Ending Illustrations | `game/assets/textures/lore_2.jpg`, `ending_1.jpg`, `ending_2.jpg`, `ending_3.jpg` | Original AI-generated painterly 2.5D illustrations for the Lore intro and Pyramid finale | Project license (original) |
+| Buried Sandstone Pyramid Monument | `game/assets/textures/pyramid_monument.png` | Original procedural 2.5D composite built from `sandstone_wall.png` with stepped courses, grand staircase, and 8-wedge Solar Seal slot | Project license (original) |
 | Fredoka Rounded Display Font | `game/assets/fonts/Fredoka.ttf` | Google Fonts (`google/fonts` `ofl/fredoka`, Milena Brandão) | SIL Open Font License 1.1 (OFL) |
 | App Icon | `game/icon.svg` | Original vector SVG created for FONDO | Project license (original) |
 | UI Styling & Palette | `game/data/sandbox_config.json` | Original Material 3 Expressive-inspired warm palette tokens | Project license (original) |

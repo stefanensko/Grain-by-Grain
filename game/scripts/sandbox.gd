@@ -25,6 +25,7 @@ var _minimap_ctrl: Control
 var _furnace_tex: Texture2D
 var _wall_tex: Texture2D
 var _jar_tex: Texture2D
+var _pyramid_tex: Texture2D
 var _ui_font: Font
 
 var _world_width: float = 432.0
@@ -64,6 +65,11 @@ var _fire_phase: float = 0.0
 var _machine_acc: float = 0.0
 var _pulley_timers: Array[float] = [0.0, 1.8]
 var _pulley_blocked: bool = false
+var _compact_blocked: bool = false
+var _compact_warn_timer: float = 0.0
+var _pyr_initial_cover: int = 1
+var _pyr_cover_now: int = 0
+var _pyr_uncover_pct: int = 0
 var _relic_check_timer: float = 0.0
 var _sector_relics: Array = []
 var _save_timer: float = 0.0
@@ -79,6 +85,7 @@ var _moles: Array = []
 
 # Multi-touch tracking (single finger scoop/drag jar, two fingers pinch-zoom + pan)
 var _touches: Dictionary = {}
+var _touch_times: Dictionary = {}
 var _primary_touch: int = -1
 var _touch_world: Vector2 = Vector2.ZERO
 var _touch_screen: Vector2 = Vector2.ZERO
@@ -101,7 +108,6 @@ var _zoom_btn: Button
 var _pyramid_btn: Button
 var _hint_lbl: Label
 var _stratum_lbl: Label
-var _lore_panel: PanelContainer
 var _debug_panel: PanelContainer
 var _debug_label: Label
 var _budget_btn: Button
@@ -141,11 +147,45 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_update_camera_fit)
 	_update_camera_fit()
 
+	# Play the 3-slide Illustrated Parallax Lore Intro on first launch!
+	if not _state.lore_parallax_seen:
+		_ending_parallax.play_lore()
+
+
+func _reset_all_input_state() -> void:
+	_touches.clear()
+	_touch_times.clear()
+	_primary_touch = -1
+	_dragging_jar = false
+	_jar_touch_idx = -1
+	_minimap_dragging = false
+	_pinch_prev_dist = 0.0
+	_scoop_acc = 0.0
+	_launch_cool = 0.0
+	_compact_blocked = false
+	if _tree_overlay != null:
+		_tree_overlay.reset_input_state()
+	if get_tree() != null:
+		get_tree().paused = false
+	set_process(true)
+	set_process_unhandled_input(true)
+
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if _state != null:
-			FondoSaveManager.save_atomic(_state)
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_reset_all_input_state()
+			if _state != null:
+				FondoSaveManager.save_atomic(_state)
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			_reset_all_input_state()
+			_update_camera_fit()
+			queue_redraw()
+			if _stage_overlay:
+				_stage_overlay.queue_redraw()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			if _state != null:
+				FondoSaveManager.save_atomic(_state)
 
 
 func _load_config() -> void:
@@ -201,6 +241,7 @@ func _setup_world_nodes() -> void:
 	_furnace_tex = load("res://assets/textures/furnace_alcove.png") as Texture2D
 	_wall_tex = load("res://assets/textures/sandstone_wall.png") as Texture2D
 	_jar_tex = load("res://assets/textures/glass_jar.png") as Texture2D
+	_pyramid_tex = load("res://assets/textures/pyramid_monument.png") as Texture2D
 	_ui_font = load("res://assets/fonts/Fredoka.ttf") as Font
 	if _ui_font == null:
 		_ui_font = ThemeDB.fallback_font
@@ -215,6 +256,22 @@ func _init_simulation() -> void:
 	_sim.init(rem, _world_width, seed_val, _headroom)
 	_sim.set_awake_budget(int(_awake_budgets[_budget_idx]))
 	_world_height = _sim.get_world_height()
+
+	# In Sector 5, embed the solid Monumental Pyramid at the bottom so sand buries its exterior flanks & apex!
+	if _state.current_sector == _state.total_sectors - 1:
+		var pyr_h := 340.0
+		var pyr_hw := 190.0
+		_sim.set_pyramid_solid(true, _world_width * 0.5, _world_height - pyr_h, pyr_hw, _world_height)
+		_pyr_cover_now = _sim.count_grains_covering_pyramid()
+		_pyr_initial_cover = maxi(1, _pyr_cover_now)
+		_pyr_uncover_pct = 0 if _pyr_cover_now > 45 else 100
+		if _pyr_cover_now <= 45:
+			_state.pyramid_exterior_freed = true
+	else:
+		_sim.set_pyramid_solid(false, 0.0, 0.0, 0.0, 0.0)
+		_pyr_cover_now = 0
+		_pyr_initial_cover = 1
+		_pyr_uncover_pct = 0
 
 	_multimesh.custom_aabb = AABB(
 		Vector3(-400.0, -400.0, -10.0),
@@ -234,6 +291,7 @@ func _init_simulation() -> void:
 	_jar_value_sum = 0.0
 	_scoop_acc = 0.0
 	_pulley_blocked = false
+	_compact_blocked = false
 	_ants.clear()
 	_moles.clear()
 	_clamp_camera()
@@ -612,52 +670,15 @@ func _setup_ui() -> void:
 	_ending_parallax = FondoEndingParallax.new()
 	root.add_child(_ending_parallax)
 	_ending_parallax.setup(_top_pad, _bot_pad)
-
-	# Lore Intro Modal (shown once on first launch, re-readable from Settings)
-	_lore_panel = PanelContainer.new()
-	_lore_panel.visible = not _state.lore_seen
-	_lore_panel.add_theme_stylebox_override("panel", _pill("#1E150FF6", 34, "#D9A96C", 2, 18))
-	_lore_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_lore_panel.offset_left = -410
-	_lore_panel.offset_right = 410
-	_lore_panel.offset_top = -340
-	_lore_panel.offset_bottom = 340
-	root.add_child(_lore_panel)
-
-	var lvbox := VBoxContainer.new()
-	lvbox.add_theme_constant_override("separation", 20)
-	_lore_panel.add_child(lvbox)
-
-	var ltitle := Label.new()
-	ltitle.text = tr("LORE_TITLE")
-	ltitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ltitle.add_theme_font_size_override("font_size", 38)
-	ltitle.add_theme_color_override("font_color", Color("#F9D896"))
-	lvbox.add_child(ltitle)
-
-	var lbody := Label.new()
-	lbody.text = tr("LORE_BODY")
-	lbody.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbody.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbody.add_theme_font_size_override("font_size", 25)
-	lbody.add_theme_color_override("font_color", Color("#EFE2D2"))
-	lvbox.add_child(lbody)
-
-	var lbtn := Button.new()
-	lbtn.text = tr("LORE_START")
-	lbtn.custom_minimum_size = Vector2(0, 88)
-	lbtn.add_theme_font_size_override("font_size", 30)
-	lbtn.add_theme_stylebox_override("normal", _pill("#F4B254", 30, "#FFE2A6", 2))
-	lbtn.add_theme_stylebox_override("pressed", _pill("#DC9638", 30, "#F5BE69", 2))
-	lbtn.add_theme_color_override("font_color", Color("#261505"))
-	lbtn.pressed.connect(func():
-		_lore_panel.visible = false
-		_state.lore_seen = true
-		FondoSaveManager.save_atomic(_state)
+	_ending_parallax.finished.connect(func(chapter: String):
+		_reset_all_input_state()
+		if chapter == "lore":
+			_state.lore_seen = true
+			_state.lore_parallax_seen = true
+			FondoSaveManager.save_atomic(_state)
 	)
-	lvbox.add_child(lbtn)
 
-	# Debug-only quick preview of the Parallax Ending sequence
+	# Debug-only quick previews of the Parallax Ending & Buried Pyramid excavation
 	var end_dbg_btn := Button.new()
 	end_dbg_btn.text = "Anteprima Finale"
 	end_dbg_btn.add_theme_font_size_override("font_size", 21)
@@ -665,6 +686,22 @@ func _setup_ui() -> void:
 	end_dbg_btn.add_theme_color_override("font_color", Color("#F9D896"))
 	end_dbg_btn.pressed.connect(func(): _ending_parallax.play_ending())
 	_budget_btn.get_parent().add_child(end_dbg_btn)
+
+	var pyr_dbg_btn := Button.new()
+	pyr_dbg_btn.text = "Vai alla Piramide (S5)"
+	pyr_dbg_btn.add_theme_font_size_override("font_size", 21)
+	pyr_dbg_btn.add_theme_stylebox_override("normal", _pill("#4C3320", 14))
+	pyr_dbg_btn.add_theme_color_override("font_color", Color("#75ECD8"))
+	pyr_dbg_btn.pressed.connect(func():
+		_state.current_sector = _state.total_sectors - 1
+		_state.sector_sold = _state.grains_per_sector - 38000
+		_state.sold = _state.total_grains - 38000
+		_state.pyramid_exterior_freed = false
+		_init_simulation()
+		_cam_y = _world_height - 260.0
+		_clamp_camera()
+	)
+	_budget_btn.get_parent().add_child(pyr_dbg_btn)
 
 
 func _draw_gear_icon(ctrl: Control) -> void:
@@ -828,6 +865,15 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 		_apply_settings(); _refresh_settings_labels(); FondoSaveManager.save_atomic(_state)
 	)
 	sv.add_child(_set_debug_btn)
+
+	var lore_btn := _make_setting_btn("#4A3420", "#FCE0A2")
+	lore_btn.text = tr("SET_REPLAY_LORE")
+	lore_btn.pressed.connect(func():
+		_settings_panel.visible = false
+		_reset_all_input_state()
+		_ending_parallax.play_lore()
+	)
+	sv.add_child(lore_btn)
 
 	var rbtn := _make_setting_btn("#5A2A27", txt)
 	rbtn.text = tr("SET_RESET")
@@ -1018,14 +1064,27 @@ func _jar_screen_rect_at(center: Vector2) -> Rect2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _tree_overlay.visible or _relic_chamber.visible or _ending_parallax.visible or _lore_panel.visible or _settings_panel.visible or _reset_confirm_panel.visible:
+	if _tree_overlay.visible or _relic_chamber.visible or _ending_parallax.visible or _settings_panel.visible or _reset_confirm_panel.visible:
 		return
 	var st := _state.get_stats()
+	var now_ms := Time.get_ticks_msec()
 
 	if event is InputEventScreenTouch:
 		var idx: int = event.index
 		if event.pressed:
+			# Self-heal ghost touches dropped by Android screen lock / notification shade
+			if idx == 0 and _touches.has(0):
+				_reset_all_input_state()
+			else:
+				var stale: Array = []
+				for k in _touches.keys():
+					if now_ms - int(_touch_times.get(k, now_ms)) > 6000:
+						stale.append(k)
+				for k in stale:
+					_touches.erase(k)
+					_touch_times.erase(k)
 			_touches[idx] = event.position
+			_touch_times[idx] = now_ms
 			if _touches.size() == 1:
 				# 1. Check if player tapped an uncovered buried Relic Fragment!
 				var wp := _screen_to_world(event.position)
@@ -1039,6 +1098,7 @@ func _unhandled_input(event: InputEvent) -> void:
 							_audio.play_chime(true)
 							FondoHaptics.tap_gold_or_buy()
 							FondoSaveManager.save_atomic(_state)
+							_reset_all_input_state()
 							_relic_chamber.open_chamber(rid)
 							return
 				# 2. Check if user grabbed the physical Giara on the sand!
@@ -1056,6 +1116,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_touch_screen = event.position
 				_touch_world = wp
 				_scoop_acc = 0.0
+				_compact_blocked = false
 			elif _touches.size() == 2:
 				_release_primary_touch()
 				_dragging_jar = false
@@ -1065,6 +1126,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pinch_prev_mid = ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
 		else:
 			_touches.erase(idx)
+			_touch_times.erase(idx)
 			if idx == _jar_touch_idx:
 				_release_dragged_jar()
 			elif idx == _primary_touch:
@@ -1073,6 +1135,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventScreenDrag:
 		var idx: int = event.index
 		_touches[idx] = event.position
+		_touch_times[idx] = now_ms
 		if _touches.size() >= 2:
 			# Smooth two-finger pinch-to-zoom + pan!
 			var pts: Array = _touches.values()
@@ -1305,9 +1368,9 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 	while _moles.size() < mole_target:
 		_moles.append({
 			"x": _rng.randf_range(50.0, _world_width - 50.0),
-			"y": _cam_y + _rng.randf_range(-60.0, 100.0),
+			"y": surf + _rng.randf_range(8.0, 28.0),
 			"vx": _rng.randf_range(-34.0, 34.0),
-			"vy": _rng.randf_range(-14.0, 14.0),
+			"vy": _rng.randf_range(-8.0, 8.0),
 			"acc": 0.0,
 		})
 	while _moles.size() > mole_target:
@@ -1316,16 +1379,16 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 	var per_mole_gps := float(st["mole_gps"]) / maxf(1.0, float(mole_target)) if mole_target > 0 else 0.0
 	for m in _moles:
 		m["x"] = float(m["x"]) + float(m["vx"]) * delta
-		m["y"] = float(m["y"]) + float(m["vy"]) * delta
+		m["y"] = clampf(float(m["y"]) + float(m["vy"]) * delta, surf + 6.0, minf(_world_height - 30.0, surf + 34.0))
 		if float(m["x"]) < 28.0 or float(m["x"]) > _world_width - 28.0:
 			m["vx"] = -float(m["vx"])
-		if float(m["y"]) < surf + 20.0 or float(m["y"]) > _world_height - 30.0:
+		if float(m["y"]) <= surf + 7.0 or float(m["y"]) >= surf + 33.0:
 			m["vy"] = -float(m["vy"])
 		m["acc"] = float(m["acc"]) + per_mole_gps * delta
 		if float(m["acc"]) >= 1.0:
 			var take := int(floor(float(m["acc"])))
 			m["acc"] = float(m["acc"]) - float(take)
-			var got := _sim.scoop_at(Vector2(float(m["x"]), float(m["y"])), 14.0, take)
+			var got := _sim.scoop_at(Vector2(float(m["x"]), float(m["y"])), 12.0, take)
 			if got <= 0:
 				got = _sim.take_surface_grains(take)
 			if got > 0:
@@ -1372,6 +1435,8 @@ func _process(delta: float) -> void:
 		_launch_cool = maxf(0.0, _launch_cool - dt)
 	if _combo_timer > 0.0:
 		_combo_timer = maxf(0.0, _combo_timer - dt)
+	if _compact_warn_timer > 0.0:
+		_compact_warn_timer = maxf(0.0, _compact_warn_timer - dt)
 
 	# Smoothly spring Giara back to resting spot on the sand when not dragged
 	var rest_p := _jar_rest_screen_pos()
@@ -1380,43 +1445,52 @@ func _process(delta: float) -> void:
 	elif not _dragging_jar:
 		_jar_screen_pos = _jar_screen_pos.lerp(rest_p, minf(1.0, dt * 10.0))
 
-	# Hold-on-sand scooping with depth hardness & stratum value bonus
+	# Hold-on-sand scooping: ONLY allowed on exposed surface/crater walls (prevents deep holes & upward shockwaves!)
 	if _primary_touch >= 0 and _launch_cool <= 0.0 and not _tree_overlay.visible and not _dragging_jar:
-		var cap := int(st["cap"])
-		if _hand_grains < cap:
-			var surf := _sim.get_surface_y()
-			var depth_f := clampf((_touch_world.y - surf) / maxf(1.0, _world_height - surf), 0.0, 1.0)
-			var stratum := _state.get_stratum_at(depth_f)
-			var raw_h := maxf(0.5, float(stratum.get("hardness", 1.0)))
-			var red := float(st["hardness_red"]) + (float(st["deep_hardness_red"]) if depth_f > 0.55 else 0.0)
-			var hardness := maxf(0.5, raw_h * maxf(0.35, 1.0 - red))
-			var val_mult := float(stratum.get("value_mult", 1.0))
-			_scoop_acc += (float(st["rate"]) / hardness) * dt
-			var want := mini(cap - _hand_grains, int(floor(_scoop_acc)))
-			if want > 0:
-				var got := _sim.scoop_at(_touch_world, float(st["scoop_radius"]), want)
-				if got > 0:
-					_scoop_acc -= float(want)
-					_hand_grains += got
-					_hand_value_sum += float(got) * val_mult
-					var gp := float(st["gold_p"])
-					if gp > 0.0:
-						for _k in range(mini(got, 20)):
-							if _rng.randf() < gp:
-								_hand_golds += 1
-					_audio.play_scrape()
-					FondoHaptics.tap_scoop()
+		var scoop_r := float(st["scoop_radius"])
+		var exposed := _sim.is_point_exposed(_touch_world, scoop_r)
+		_compact_blocked = not exposed
+		if _compact_blocked:
+			_compact_warn_timer = 1.8
+			_scoop_acc = 0.0
+		else:
+			var cap := int(st["cap"])
+			if _hand_grains < cap:
+				var surf := _sim.get_surface_y()
+				var depth_f := clampf((_touch_world.y - surf) / maxf(1.0, _world_height - surf), 0.0, 1.0)
+				var stratum := _state.get_stratum_at(depth_f)
+				var raw_h := maxf(0.5, float(stratum.get("hardness", 1.0)))
+				var red := float(st["hardness_red"]) + (float(st["deep_hardness_red"]) if depth_f > 0.55 else 0.0)
+				var hardness := maxf(0.5, raw_h * maxf(0.35, 1.0 - red))
+				var val_mult := float(stratum.get("value_mult", 1.0))
+				_scoop_acc += (float(st["rate"]) / hardness) * dt
+				var want := mini(cap - _hand_grains, int(floor(_scoop_acc)))
+				if want > 0:
+					var got := _sim.scoop_at(_touch_world, scoop_r, want)
+					if got > 0:
+						_scoop_acc -= float(want)
+						_hand_grains += got
+						_hand_value_sum += float(got) * val_mult
+						var gp := float(st["gold_p"])
+						if gp > 0.0:
+							for _k in range(mini(got, 20)):
+								if _rng.randf() < gp:
+									_hand_golds += 1
+						_audio.play_scrape()
+						FondoHaptics.tap_scoop()
+					else:
+						_scoop_acc = minf(_scoop_acc, 0.35)
+			if _hand_grains >= cap and bool(st["auto_throw"]):
+				if bool(st["has_jar"]):
+					_deposit_hand_into_jar(st)
 				else:
-					_scoop_acc = minf(_scoop_acc, 0.35)
-		if _hand_grains >= cap and bool(st["auto_throw"]):
-			if bool(st["has_jar"]):
-				_deposit_hand_into_jar(st)
-			else:
-				_smelt_hand_in_furnace(st)
+					_smelt_hand_in_furnace(st)
+	else:
+		_compact_blocked = false
 
 	_step_helpers(dt, st)
 
-	# Periodically check whether buried relics have been cleared of sand above them (real C++ query!)
+	# Periodically check buried relics & external sand covering the Sector 5 Pyramid (real C++ queries!)
 	_relic_check_timer += dt
 	if _relic_check_timer >= 0.35:
 		_relic_check_timer = 0.0
@@ -1431,6 +1505,14 @@ func _process(delta: float) -> void:
 				rel["uncovered"] = true
 				_audio.play_chime(true)
 				FondoHaptics.tap_gold_or_buy()
+		if _state.current_sector == _state.total_sectors - 1:
+			_pyr_cover_now = _sim.count_grains_covering_pyramid()
+			_pyr_uncover_pct = clampi(int(round((1.0 - float(_pyr_cover_now) / float(maxi(1, _pyr_initial_cover))) * 100.0)), 0, 100)
+			if _pyr_cover_now <= 45 and not _state.pyramid_exterior_freed:
+				_state.pyramid_exterior_freed = true
+				_audio.play_chime(true)
+				FondoHaptics.tap_gold_or_buy()
+				FondoSaveManager.save_atomic(_state)
 
 	var vis_h := _get_visible_world_height()
 	var y0 := _cam_y - vis_h * 0.55 - 40.0
@@ -1508,16 +1590,22 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	if aff > 0:
 		_tree_badge.text = str(aff)
 
-	# Priority contextual banner: Pyramid / Pulley Blocked / Sector Depth Gate / Relic Ready / Intro Hints
+	# Priority contextual banner: Compact Guard / Pyramid / Pulley Blocked / Sector Depth Gate / Relic Ready / Intro Hints
 	var has_uncovered := false
 	for rel in _sector_relics:
 		if not bool(rel["found"]) and bool(rel["uncovered"]):
 			has_uncovered = true
 			break
 
-	if _state.is_pyramid_uncovered() and not _state.can_assemble_pyramid():
+	if _compact_warn_timer > 0.0:
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("HUD_COMPACT_SAND")
+	elif _state.is_pyramid_uncovered() and not _state.can_assemble_pyramid():
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_PYRAMID_NEED") % _state.found_relics.size()
+	elif _state.current_sector == _state.total_sectors - 1 and _cam_y > _world_height - 560.0 and not _state.is_pyramid_uncovered():
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("HUD_PYRAMID_EXCAVATE") % _pyr_uncover_pct
 	elif _pulley_blocked:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_PULLEY_BLOCKED")
@@ -1540,7 +1628,7 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 		_hint_lbl.visible = false
 
 	if _debug_panel.visible:
-		var build_num := int(_cfg.get("app", {}).get("build_number", 6))
+		var build_num := int(_cfg.get("app", {}).get("build_number", 7))
 		_debug_label.text = "\n".join(PackedStringArray([
 			tr("DBG_FPS") % Engine.get_frames_per_second(),
 			tr("DBG_GRAINS") % [FondoGameState.format_int(int(sim_stats.get("remaining", 0))), FondoGameState.format_int(int(sim_stats.get("visible", 0))), str(int(sim_stats.get("awake", 0)))],
@@ -1566,22 +1654,35 @@ func _draw() -> void:
 		draw_rect(Rect2(-240.0, -240.0, 240.0, _world_height + 480.0), Color("#4A3524"), true)
 		draw_rect(Rect2(_world_width, -240.0, 240.0, _world_height + 480.0), Color("#4A3524"), true)
 
-	# In Sector 5, draw the colossal Buried Pyramid emerging from the bottom of the shaft!
+	# Monumental 2.5D Buried Sandstone Pyramid sitting solidly at the bottom of Sector 5!
+	# Because SandWorld excludes grains from the pyramid interior, the Pyramid is clearly visible at the bottom
+	# while external sand buries its sloped left/right flanks and capstone until excavated!
 	if _state.current_sector == _state.total_sectors - 1:
-		var py_base := _world_height
-		var py_top := _world_height - 340.0
-		var pts := PackedVector2Array([
-			Vector2(_world_width * 0.5, py_top),
-			Vector2(_world_width - 20.0, py_base),
-			Vector2(20.0, py_base),
+		var py_h := 340.0
+		var py_hw := 190.0
+		var py_rect := Rect2(_world_width * 0.5 - py_hw, _world_height - py_h, py_hw * 2.0, py_h)
+		if _pyramid_tex != null:
+			draw_texture_rect(_pyramid_tex, py_rect, false)
+		else:
+			var pts := PackedVector2Array([
+				Vector2(_world_width * 0.5, _world_height - py_h),
+				Vector2(_world_width * 0.5 + py_hw, _world_height),
+				Vector2(_world_width * 0.5 - py_hw, _world_height),
+			])
+			draw_colored_polygon(pts, Color("#C69352"))
+	else:
+		# Below Sectors 1-4 bedrock floor: tantalizing ancient golden Pyramid apex waiting deeper underground!
+		var tip := PackedVector2Array([
+			Vector2(_world_width * 0.5, _world_height + 24.0),
+			Vector2(_world_width * 0.5 + 150.0, _world_height + 210.0),
+			Vector2(_world_width * 0.5 - 150.0, _world_height + 210.0),
 		])
-		draw_colored_polygon(pts, Color("#B98B4E"))
-		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color("#F9D896"), 4.0, true)
-		# Mysterious glowing circular slot waiting for the 8-piece Solar Relic!
-		draw_circle(Vector2(_world_width * 0.5, py_base - 95.0), 28.0, Color("#24170C"))
-		draw_arc(Vector2(_world_width * 0.5, py_base - 95.0), 28.0, 0.0, TAU, 24, Color("#FFE082"), 4.0, true)
+		draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 480.0), Color("#1E150F"), true)
+		draw_colored_polygon(tip, Color("#7A5830", 0.55))
+		draw_polyline(PackedVector2Array([tip[0], tip[1], tip[2], tip[0]]), Color("#F5C16C", 0.55), 3.0, true)
 
-	draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 480.0), Color("#2B1D13"), true)
+	if _state.current_sector == _state.total_sectors - 1:
+		draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 480.0), Color("#2B1D13"), true)
 	draw_line(Vector2(0.0, 0.0), Vector2(0.0, _world_height), Color("#1A110B", 0.75), 4.0)
 	draw_line(Vector2(_world_width, 0.0), Vector2(_world_width, _world_height), Color("#1A110B", 0.75), 4.0)
 
@@ -1589,6 +1690,17 @@ func _draw() -> void:
 func _draw_helpers_on_top() -> void:
 	var st := _state.get_stats()
 	var pulse := 0.5 + 0.5 * sin(_fire_phase)
+
+	# 0. Sector 5 Pyramid golden altar pulse when exterior sand is cleared!
+	if _state.current_sector == _state.total_sectors - 1:
+		var slot_pos := Vector2(_world_width * 0.5, _world_height - 68.0)
+		if _state.is_pyramid_uncovered():
+			_helpers_node.draw_circle(slot_pos, 32.0 + 8.0 * pulse, Color("#FFE082", 0.25 + 0.15 * pulse))
+			_helpers_node.draw_arc(slot_pos, 26.0, 0.0, TAU, 24, Color("#FFF4C2", 0.90), 2.8, true)
+		else:
+			# Subtle golden glint on the Pyramid capstone & altar beneath the last sand strata
+			var apex_pos := Vector2(_world_width * 0.5, _world_height - 340.0)
+			_helpers_node.draw_circle(apex_pos, 18.0 + 5.0 * pulse, Color("#F5B85C", 0.14))
 
 	# 1. Buried & Uncovered Relic Fragments in this sector
 	for rel in _sector_relics:
@@ -1704,14 +1816,18 @@ func _draw_stage_overlay() -> void:
 		var jfg := Color("#261505") if _jar_grains >= jcap else Color("#FFF4E0")
 		_stage_overlay.draw_string(_ui_font, jbp + Vector2(-jsz.x * 0.5, 8), jtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, jfg)
 
-	# 3. ON-TOP TACTILE GATHERING RING + RADIAL PROGRESS + LIVE +N COUNTER
+	# 3. ON-TOP TACTILE GATHERING RING (warm amber on exposed sand, stone-gray if deep compacted strata!)
 	if _primary_touch >= 0 and not _tree_overlay.visible and not _dragging_jar:
 		var screen_r := maxf(46.0, float(st["scoop_radius"]) * _camera.zoom.x)
-		_stage_overlay.draw_circle(_touch_screen, screen_r, Color("#F5B85C", 0.12))
-		_stage_overlay.draw_arc(_touch_screen, screen_r, 0.0, TAU, 36, Color("#F5B85C", 0.52), 4.5, true)
-		var fill_frac := clampf(_scoop_acc, 0.0, 1.0)
-		if fill_frac > 0.01:
-			_stage_overlay.draw_arc(_touch_screen, screen_r, -PI * 0.5, -PI * 0.5 + TAU * fill_frac, 36, Color("#FFE49E", 0.98), 8.0, true)
+		if _compact_blocked:
+			_stage_overlay.draw_circle(_touch_screen, screen_r, Color("#8E7D6F", 0.14))
+			_stage_overlay.draw_arc(_touch_screen, screen_r, 0.0, TAU, 36, Color("#B5A292", 0.70), 4.5, true)
+		else:
+			_stage_overlay.draw_circle(_touch_screen, screen_r, Color("#F5B85C", 0.12))
+			_stage_overlay.draw_arc(_touch_screen, screen_r, 0.0, TAU, 36, Color("#F5B85C", 0.52), 4.5, true)
+			var fill_frac := clampf(_scoop_acc, 0.0, 1.0)
+			if fill_frac > 0.01:
+				_stage_overlay.draw_arc(_touch_screen, screen_r, -PI * 0.5, -PI * 0.5 + TAU * fill_frac, 36, Color("#FFE49E", 0.98), 8.0, true)
 		if _hand_grains > 0:
 			var badge_txt := "+%d" % _hand_grains
 			var bsz := _ui_font.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 30)

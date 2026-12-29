@@ -168,3 +168,19 @@ R7_POWER,−12% durezza negli strati profondi (unico)
 R8_NAME,Corona del Fondo
 R8_LORE,L'ultimo pezzo del Sigillo. La Piramide ora attende solo la tua mano.
 R8_POWER,+12% monete da ogni fusione in Fornace (unico)
+LORE_SLIDE_1,"Secoli fa, nelle profondità di questo canyon sorgeva una maestosa Piramide di arenaria, custodita da un antico Sigillo Solare forgiato in otto frammenti d'oro."
+LORE_SLIDE_2,"Una tempesta di sabbia senza fine spazzò la valle: il Sigillo si spezzò in otto reliquie disperse negli strati, e cinque milioni di granelli seppellirono la Piramide."
+LORE_SLIDE_3,"Oggi la Fornace si è riaccesa. Scava dall'alto strato dopo strato, porta alla luce gli 8 frammenti perduti e libera la Piramide sepolta in fondo al pozzo."
+END_CHAPTER_TITLE,Il Risveglio della Piramide
+STORY_NEXT,Avanti →
+STORY_SKIP,Salta
+SET_REPLAY_LORE,Rivedi la Storia (Lore)
+HUD_COMPACT_SAND,"Strato compatto! Scava prima dalla superficie"
+HUD_PYRAMID_EXCAVATE,"Piramide sepolta! Libera tutta la sabbia attorno ai suoi lati (%d%%)"
+HUD_PYRAMID_BANNER,"Sotto questo strato giace la Piramide — svuota il settore per scendere"
+RELIC_PROGRESS,"%d / %d reliquie scoperte"
+RELIC_SEC_FOUND,"RELIQUIE TROVATE (%d)"
+RELIC_SEC_HIDDEN,"RELIQUIE NASCOSTE (%d)"
+RELIC_HIDDEN_NAME,Reliquia sconosciuta
+RELIC_HIDDEN_DESC,"Ancora sepolta sotto la sabbia — scava negli strati per portarla alla luce."
+RELIC_HIDDEN_POWER,Potenziamento: ???
