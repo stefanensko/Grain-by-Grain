@@ -2,12 +2,15 @@
 
 All assets in FONDO are either original/procedurally generated or free-licensed with full attribution documented below.
 
-## Tappa 1 — Physics Sandbox
+## Tappa 1 & Tappa 2 Assets
 
 | Asset | Path | Source / Creation | License |
 | --- | --- | --- | --- |
-| 2.5D Sand Grain Shader | `game/shaders/grain.gdshader` | Original procedural GLSL/Godot shader (spherical normal lighting, warm ochre palette, depth darkening) | Project license (original) |
-| App Icon (placeholder) | `game/icon.svg` | Original vector SVG created for FONDO | Project license (original) |
+| 2.5D Sand Strata Shader | `game/shaders/grain.gdshader` | Original procedural Godot shader (5 divided geological strata, sedimentary seams, quartz glints) | Project license (original) |
+| Apothecary Glass Jar Sprite | `game/assets/textures/glass_jar.png` | Original AI-generated 2.5D glass jar artwork with custom alpha extraction | Project license (original) |
+| Fredoka Rounded Display Font | `game/assets/fonts/Fredoka.ttf` | Google Fonts (`google/fonts` `ofl/fredoka`, Milena Brandão) | SIL Open Font License 1.1 (OFL) |
+| App Icon | `game/icon.svg` | Original vector SVG created for FONDO | Project license (original) |
 | UI Styling & Palette | `game/data/sandbox_config.json` | Original Material 3 Expressive-inspired warm palette tokens | Project license (original) |
+| Granular Sand Audio | `game/scripts/sand_audio.gd` | Original procedural real-time granular audio synthesis (`AudioStreamGenerator`) | Project license (original) |
 
-*Audio, tactile textures, and relic artwork will be documented here as they are introduced in Tappa 2+.*
+*Relic artwork and deeper-layer assets will be documented here as they are introduced in Tappa 3+.*

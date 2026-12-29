@@ -5,6 +5,7 @@ const ECON_PATH := "res://data/layer1_economy.json"
 
 var econ: Dictionary = {}
 var tools: Array = []
+var strata: Array = []
 var nodes: Array = []
 var nodes_by_id: Dictionary = {}
 var branches: Dictionary = {}
@@ -41,12 +42,23 @@ func load_economy() -> void:
 	econ = parsed
 	total_grains = int(econ.get("layer", {}).get("total_grains", 1000000))
 	tools = econ.get("tools", [])
+	strata = econ.get("strata", [])
 	nodes = econ.get("nodes", [])
 	branches = econ.get("branches", {})
 	machine_rates = econ.get("machine_rates", {})
 	nodes_by_id.clear()
 	for n in nodes:
 		nodes_by_id[str(n["id"])] = n
+
+
+func get_stratum_at(depth_frac: float) -> Dictionary:
+	var d := clampf(depth_frac, 0.0, 1.0)
+	for s in strata:
+		if d <= float(s.get("max_depth", 1.0)):
+			return s
+	if strata.size() > 0:
+		return strata[strata.size() - 1]
+	return {"id": "gold_sand", "name_key": "STRATUM_0", "hardness": 1.0, "value_mult": 1.0, "color": "#EED397"}
 
 
 func reset_progress() -> void:

@@ -245,7 +245,9 @@ func _draw_curved_edge(p0: Vector2, p1: Vector2, col: Color, width: float) -> vo
 func _draw_tree() -> void:
 	if _state == null:
 		return
-	var font := ThemeDB.fallback_font
+	var font: Font = load("res://assets/fonts/Fredoka.ttf") as Font
+	if font == null:
+		font = ThemeDB.fallback_font
 	var sz := _canvas_ctrl.size
 
 	# Subtle dot grid background

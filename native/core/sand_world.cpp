@@ -289,6 +289,7 @@ int SandWorld::scoop_at(float px, float py, float radius, int max_count) {
 		cands.resize((size_t)max_count);
 	}
 	int removed = 0;
+	float avg_x = 0.0f, avg_y = 0.0f;
 	for (const Cand &c : cands) {
 		const int32_t i = c.id;
 		if (state_[i] == SLEEP) {
@@ -303,13 +304,18 @@ int SandWorld::scoop_at(float px, float py, float radius, int max_count) {
 		} else {
 			continue;
 		}
+		avg_x += x_[i];
+		avg_y += y_[i];
 		state_[i] = REMOVED;
 		removed++;
 		if (remaining_ > 0) remaining_--;
 	}
 	if (removed > 0) {
-		// Wake immediate neighbours + a compact upward column so sand above fills the void cleanly
-		wake_around(px, py - 2.5f * p_.r_base, radius + 4.5f * p_.r_base);
+		avg_x /= (float)removed;
+		avg_y /= (float)removed;
+		// Wake only the immediate neighbours around the actual void (no artificial shockwave for 1 grain)
+		const float wake_r = std::min(radius + 3.0f * p_.r_base, (2.6f + 1.15f * std::sqrt((float)removed)) * p_.r_base);
+		wake_around(avg_x, avg_y - 1.2f * p_.r_base, wake_r);
 	}
 	return removed;
 }

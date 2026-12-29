@@ -1,6 +1,12 @@
 keys,it
 APP_TITLE,FONDO
 LAYER_SAND,Strato 1 — Sabbia
+STRATUM_0,Sabbia dorata
+STRATUM_1,Ocra compatta
+STRATUM_2,Arenaria rossa
+STRATUM_3,Terracotta rosa
+STRATUM_4,Basalto profondo
+HUD_STRATUM_FMT,%s • Durezza %.1f× • +%d%% €
 TOOL_FINGER,Dito
 TOOL_SPOON,Cucchiaino
 TOOL_TROWEL,Paletta

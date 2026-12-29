@@ -15,8 +15,11 @@ var _multimesh_node: MultiMeshInstance2D
 var _multimesh: MultiMesh
 var _shader_mat: ShaderMaterial
 var _camera: Camera2D
+var _helpers_node: Node2D
 var _jar_overlay: Control
 var _minimap_ctrl: Control
+var _jar_tex: Texture2D
+var _ui_font: Font
 
 var _world_width: float = 432.0
 var _world_height: float = 11000.0
@@ -30,6 +33,7 @@ var _smooth_gravity: Vector2 = Vector2(0.0, 1000.0)
 # Gameplay state
 var _hand_grains: int = 0
 var _hand_golds: int = 0
+var _hand_value_sum: float = 0.0
 var _scoop_acc: float = 0.0
 var _launch_cool: float = 0.0
 var _combo: int = 0
@@ -68,6 +72,7 @@ var _hand_bar: ProgressBar
 var _tree_btn: Button
 var _tree_badge: Label
 var _hint_lbl: Label
+var _stratum_lbl: Label
 var _debug_panel: PanelContainer
 var _debug_label: Label
 var _budget_btn: Button
@@ -159,6 +164,16 @@ func _setup_world_nodes() -> void:
 	_multimesh_node.multimesh = _multimesh
 	_multimesh_node.material = _shader_mat
 	add_child(_multimesh_node)
+
+	_helpers_node = Node2D.new()
+	_helpers_node.z_index = 10
+	_helpers_node.draw.connect(_draw_helpers_on_top)
+	add_child(_helpers_node)
+
+	_jar_tex = load("res://assets/textures/glass_jar.png") as Texture2D
+	_ui_font = load("res://assets/fonts/Fredoka.ttf") as Font
+	if _ui_font == null:
+		_ui_font = ThemeDB.fallback_font
 
 	_sim = SandSim.new()
 
@@ -340,6 +355,19 @@ func _setup_ui() -> void:
 	_hint_lbl.add_theme_color_override("font_color", Color(txt))
 	_hint_lbl.add_theme_stylebox_override("normal", _pill("#1E1713DF", 22, "#59483B66", 1))
 	root.add_child(_hint_lbl)
+
+	# Stratum Hardness & Bonus Pill (top-center below jar)
+	_stratum_lbl = Label.new()
+	_stratum_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stratum_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_stratum_lbl.offset_left = 180
+	_stratum_lbl.offset_right = -180
+	_stratum_lbl.offset_top = _top_pad + 340
+	_stratum_lbl.offset_bottom = _top_pad + 388
+	_stratum_lbl.add_theme_font_size_override("font_size", 20)
+	_stratum_lbl.add_theme_color_override("font_color", Color("#F5CE86"))
+	_stratum_lbl.add_theme_stylebox_override("normal", _pill("#1E1713C8", 18, "#6E5A4666", 1))
+	root.add_child(_stratum_lbl)
 
 	# Bottom One-Handed Floating Pills: Hand Meter + Albero
 	var bot_bar := HBoxContainer.new()
@@ -541,13 +569,21 @@ func _draw_depth_minimap() -> void:
 	bg_st.set_corner_radius_all(9)
 	_minimap_ctrl.draw_style_box(bg_st, rect)
 
-	# Strata color bands inside minimap
-	var bands := [Color("#EBD197"), Color("#D8A158"), Color("#C47144"), Color("#C78278"), Color("#E5D4B3"), Color("#A85D3B"), Color("#7D5438")]
-	var inner_h := sz.y - 12.0
-	var seg_h := inner_h / float(bands.size())
-	for i in range(bands.size()):
-		var sr := Rect2(bx + 4.0, 6.0 + float(i) * seg_h, bar_w - 8.0, seg_h - 1.0)
-		_minimap_ctrl.draw_rect(sr, Color(bands[i], 0.65), true)
+	# 5 divided geological strata bands matching layer1_economy.json
+	var bands := [
+		[0.00, 0.16, Color("#EED397")],
+		[0.16, 0.36, Color("#D99D52")],
+		[0.36, 0.56, Color("#C66A43")],
+		[0.56, 0.78, Color("#B9736B")],
+		[0.78, 1.00, Color("#6D4933")],
+	]
+	var inner_h := sz.y - 14.0
+	for b in bands:
+		var y0 := 7.0 + float(b[0]) * inner_h
+		var y1 := 7.0 + float(b[1]) * inner_h
+		_minimap_ctrl.draw_rect(Rect2(bx + 4.0, y0, bar_w - 8.0, maxf(2.0, y1 - y0 - 1.5)), Color(b[2], 0.80), true)
+		if float(b[0]) > 0.0:
+			_minimap_ctrl.draw_line(Vector2(bx + 2.0, y0), Vector2(bx + bar_w - 2.0, y0), Color("#1A1410", 0.9), 2.0)
 
 	# Current camera viewport pill indicator
 	var vis_h := _get_visible_world_height()
@@ -889,7 +925,8 @@ func _launch_hand() -> void:
 	_combo_timer = 2.6
 
 	var mult := 1.0 + float(st["serie_bonus"]) * float(_combo) / 3.0
-	var money := (float(n - golds) + float(golds) * float(st["gold_x"])) * float(st["value"]) * mult
+	var avg_val_mult := (_hand_value_sum / float(maxi(1, n))) if _hand_value_sum > 0.0 else 1.0
+	var money := (float(n - golds) + float(golds) * float(st["gold_x"])) * float(st["value"]) * avg_val_mult * mult
 	_pay_grains(n, money, golds > 0)
 
 	var jar := _jar_screen_rect()
@@ -911,6 +948,7 @@ func _launch_hand() -> void:
 
 	_hand_grains = 0
 	_hand_golds = 0
+	_hand_value_sum = 0.0
 	_launch_cool = dur * 0.35
 	_jar_bounce = 1.0
 	_audio.play_pour(n)
@@ -1021,17 +1059,23 @@ func _process(delta: float) -> void:
 	if _combo_timer > 0.0:
 		_combo_timer = maxf(0.0, _combo_timer - dt)
 
-	# Hold-on-sand scooping (no pusher carving tunnels in compact lower layers!)
+	# Hold-on-sand scooping with depth-based stratum hardness & value bonus
 	if _primary_touch >= 0 and _launch_cool <= 0.0 and not _tree_overlay.visible:
 		var cap := int(st["cap"])
 		if _hand_grains < cap:
-			_scoop_acc += float(st["rate"]) * dt
+			var surf := _sim.get_surface_y()
+			var depth_f := clampf((_touch_world.y - surf) / maxf(1.0, _world_height - surf), 0.0, 1.0)
+			var stratum := _state.get_stratum_at(depth_f)
+			var hardness := maxf(0.5, float(stratum.get("hardness", 1.0)))
+			var val_mult := float(stratum.get("value_mult", 1.0))
+			_scoop_acc += (float(st["rate"]) / hardness) * dt
 			var want := mini(cap - _hand_grains, int(floor(_scoop_acc)))
 			if want > 0:
 				var got := _sim.scoop_at(_touch_world, float(st["scoop_radius"]), want)
 				if got > 0:
 					_scoop_acc -= float(want)
 					_hand_grains += got
+					_hand_value_sum += float(got) * val_mult
 					var gp := float(st["gold_p"])
 					if gp > 0.0:
 						for _k in range(mini(got, 20)):
@@ -1040,8 +1084,7 @@ func _process(delta: float) -> void:
 					_audio.play_scrape()
 					FondoHaptics.tap_scoop()
 				else:
-					# Touching empty air: keep accumulator capped so moving onto sand starts smoothly
-					_scoop_acc = minf(_scoop_acc, 0.5)
+					_scoop_acc = minf(_scoop_acc, 0.35)
 		if _hand_grains >= cap and bool(st["auto_throw"]):
 			_launch_hand()
 
@@ -1077,6 +1120,8 @@ func _process(delta: float) -> void:
 			_floats.remove_at(i)
 
 	_jar_overlay.queue_redraw()
+	if _helpers_node:
+		_helpers_node.queue_redraw()
 	queue_redraw()
 
 	_hud_timer += dt
@@ -1101,6 +1146,13 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	_hand_count_lbl.text = tr("HUD_HAND") % [_hand_grains, cap]
 	_hand_bar.value = float(_hand_grains) / float(maxi(1, cap))
 
+	# Current geological stratum pill
+	var surf := _sim.get_surface_y()
+	var cam_depth := clampf((_cam_y - surf) / maxf(1.0, _world_height - surf), 0.0, 1.0)
+	var cur_s := _state.get_stratum_at(cam_depth)
+	var bonus_pct := int(round((float(cur_s.get("value_mult", 1.0)) - 1.0) * 100.0))
+	_stratum_lbl.text = tr("HUD_STRATUM_FMT") % [tr(str(cur_s.get("name_key", "STRATUM_0"))), float(cur_s.get("hardness", 1.0)), bonus_pct]
+
 	var aff := _state.count_affordable()
 	_tree_badge.visible = aff > 0
 	if aff > 0:
@@ -1119,7 +1171,7 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 		_hint_lbl.visible = false
 
 	if _debug_panel.visible:
-		var build_num := int(_cfg.get("app", {}).get("build_number", 3))
+		var build_num := int(_cfg.get("app", {}).get("build_number", 4))
 		_debug_label.text = "\n".join(PackedStringArray([
 			tr("DBG_FPS") % Engine.get_frames_per_second(),
 			tr("DBG_GRAINS") % [FondoGameState.format_int(int(sim_stats.get("remaining", 0))), FondoGameState.format_int(int(sim_stats.get("visible", 0))), str(int(sim_stats.get("awake", 0)))],
@@ -1131,10 +1183,10 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 
 
 func _draw() -> void:
-	var shaft_col := Color("#1E1813")
-	var wall_col := Color("#2B2119")
-	var strata_col := Color("#392C21")
-	var rim_col := Color("#5A4635")
+	var shaft_col := Color("#1C1510")
+	var wall_col := Color("#35271C")
+	var strata_col := Color("#463425")
+	var rim_col := Color("#6E543E")
 
 	draw_rect(Rect2(0.0, 0.0, _world_width, _world_height), shaft_col, true)
 	draw_rect(Rect2(-240.0, -240.0, 240.0, _world_height + 480.0), wall_col, true)
@@ -1143,31 +1195,25 @@ func _draw() -> void:
 
 	var sy := 0.0
 	while sy < _world_height:
-		draw_rect(Rect2(-240.0, sy, 238.0, 38.0), strata_col, true)
-		draw_rect(Rect2(_world_width + 2.0, sy + 20.0, 238.0, 38.0), strata_col, true)
-		sy += 145.0
+		draw_rect(Rect2(-240.0, sy, 238.0, 42.0), strata_col, true)
+		draw_rect(Rect2(_world_width + 2.0, sy + 24.0, 238.0, 42.0), strata_col, true)
+		sy += 155.0
 
-	draw_line(Vector2(0.0, 0.0), Vector2(0.0, _world_height), rim_col, 3.0)
-	draw_line(Vector2(_world_width, 0.0), Vector2(_world_width, _world_height), rim_col, 3.0)
-	draw_line(Vector2(0.0, _world_height), Vector2(_world_width, _world_height), rim_col, 3.5)
+	draw_line(Vector2(0.0, 0.0), Vector2(0.0, _world_height), rim_col, 3.5)
+	draw_line(Vector2(_world_width, 0.0), Vector2(_world_width, _world_height), rim_col, 3.5)
+	draw_line(Vector2(0.0, _world_height), Vector2(_world_width, _world_height), rim_col, 4.0)
 
+
+func _draw_helpers_on_top() -> void:
+	# Drawn at z_index=10 so ants and moles are ALWAYS visible on top of the sand!
 	for ant in _ants:
 		var ap := Vector2(float(ant["x"]), _sim.get_surface_y() + 2.0)
-		draw_circle(ap, 3.2, Color("#24150E"))
-		draw_circle(ap + Vector2(float(ant["dir"]) * 3.0, -0.5), 2.2, Color("#3B2114"))
+		_helpers_node.draw_circle(ap, 3.6, Color("#24150E"))
+		_helpers_node.draw_circle(ap + Vector2(float(ant["dir"]) * 3.2, -0.5), 2.5, Color("#4D2B1A"))
 	for m in _moles:
 		var mp := Vector2(float(m["x"]), float(m["y"]))
-		draw_circle(mp, 8.5, Color("#4A3A32"))
-		draw_circle(mp + Vector2(3.5 if float(m["vx"]) >= 0 else -3.5, -1.0), 3.0, Color("#D99B8C"))
-
-	# Tactile gathering ring + radial hold progress while holding on sand
-	if _primary_touch >= 0:
-		var st := _state.get_stats()
-		var sr := float(st["scoop_radius"])
-		draw_arc(_touch_world, sr, 0.0, TAU, 28, Color("#F0AD52", 0.35), 1.6)
-		var fill_frac := clampf(_scoop_acc, 0.0, 1.0)
-		if fill_frac > 0.02:
-			draw_arc(_touch_world, sr, -PI * 0.5, -PI * 0.5 + TAU * fill_frac, 24, Color("#FFD78E", 0.92), 2.4)
+		_helpers_node.draw_circle(mp, 9.0, Color("#4A3A32"))
+		_helpers_node.draw_circle(mp + Vector2(3.8 if float(m["vx"]) >= 0 else -3.8, -1.0), 3.2, Color("#E3A394"))
 
 
 func _draw_jar_and_vfx() -> void:
@@ -1178,47 +1224,54 @@ func _draw_jar_and_vfx() -> void:
 
 	# Soft ambient shadow beneath jar
 	var shad := StyleBoxFlat.new()
-	shad.bg_color = Color(0.0, 0.0, 0.0, 0.28)
-	shad.set_corner_radius_all(34)
-	_jar_overlay.draw_style_box(shad, Rect2(r.position + Vector2(8, r.size.y - 14), Vector2(r.size.x - 16, 22)))
+	shad.bg_color = Color(0.0, 0.0, 0.0, 0.34)
+	shad.set_corner_radius_all(36)
+	_jar_overlay.draw_style_box(shad, Rect2(r.position + Vector2(18, r.size.y - 18), Vector2(r.size.x - 36, 26)))
 
-	# Rounded glass jar body
-	var body_st := StyleBoxFlat.new()
-	body_st.bg_color = Color(0.95, 0.94, 0.90, 0.14)
-	body_st.border_color = Color("#FFF4E088")
-	body_st.set_border_width_all(3)
-	body_st.set_corner_radius_all(42)
-	_jar_overlay.draw_style_box(body_st, r)
-
-	# Warm accumulated sand mound inside jar
-	var fill_h := r.size.y * clampf(0.16 + _jar_fill * 0.66, 0.16, 0.82)
+	# Warm accumulated sand mound rising INSIDE the glass jar
+	var body_top := r.position.y + r.size.y * 0.34
+	var body_bot := r.position.y + r.size.y * 0.90
+	var fill_h := (body_bot - body_top) * clampf(0.18 + _jar_fill * 0.72, 0.18, 0.90)
 	var sand_st := StyleBoxFlat.new()
-	sand_st.bg_color = Color("#DDA65C", 0.86)
-	sand_st.corner_radius_bottom_left = 36
-	sand_st.corner_radius_bottom_right = 36
-	sand_st.corner_radius_top_left = 14
-	sand_st.corner_radius_top_right = 14
-	_jar_overlay.draw_style_box(sand_st, Rect2(r.position.x + 8, r.position.y + r.size.y - fill_h, r.size.x - 16, fill_h - 6))
+	sand_st.bg_color = Color("#DFAA60", 0.92)
+	sand_st.corner_radius_bottom_left = 30
+	sand_st.corner_radius_bottom_right = 30
+	sand_st.corner_radius_top_left = 22
+	sand_st.corner_radius_top_right = 12
+	_jar_overlay.draw_style_box(sand_st, Rect2(r.position.x + r.size.x * 0.15, body_bot - fill_h, r.size.x * 0.70, fill_h))
 
-	# Glass jar neck & cork rim
-	var neck_st := StyleBoxFlat.new()
-	neck_st.bg_color = Color(0.95, 0.94, 0.90, 0.28)
-	neck_st.border_color = Color("#FFF4E0AA")
-	neck_st.set_border_width_all(2)
-	neck_st.set_corner_radius_all(12)
-	_jar_overlay.draw_style_box(neck_st, Rect2(r.position.x + r.size.x * 0.22, r.position.y - 18, r.size.x * 0.56, 22))
+	# Realistic Apothecary Glass Jar + Cork Sprite on top of the sand mound!
+	if _jar_tex != null:
+		_jar_overlay.draw_texture_rect(_jar_tex, r, false)
+	else:
+		var fallback := StyleBoxFlat.new()
+		fallback.bg_color = Color(1.0, 1.0, 1.0, 0.16)
+		fallback.border_color = Color("#FFF4E088")
+		fallback.set_border_width_all(3)
+		fallback.set_corner_radius_all(36)
+		_jar_overlay.draw_style_box(fallback, r)
 
-	# Dual glossy glass highlights
-	_jar_overlay.draw_line(
-		Vector2(r.position.x + 22, r.position.y + 30),
-		Vector2(r.position.x + 22, r.position.y + r.size.y - 32),
-		Color(1.0, 1.0, 1.0, 0.36), 6.0, true
-	)
-	_jar_overlay.draw_line(
-		Vector2(r.position.x + r.size.x - 22, r.position.y + 38),
-		Vector2(r.position.x + r.size.x - 22, r.position.y + r.size.y - 44),
-		Color(1.0, 0.96, 0.88, 0.18), 3.5, true
-	)
+	# ON-TOP Tactile Gathering Ring + Radial Hold Fill + Live +N Counter at finger!
+	if _primary_touch >= 0 and not _tree_overlay.visible:
+		var st := _state.get_stats()
+		var screen_r := maxf(38.0, float(st["scoop_radius"]) * _camera.zoom.x)
+		# Soft warm halo
+		_jar_overlay.draw_circle(_touch_screen, screen_r, Color("#F5B85C", 0.10))
+		_jar_overlay.draw_arc(_touch_screen, screen_r, 0.0, TAU, 36, Color("#F5B85C", 0.45), 4.0, true)
+		var fill_frac := clampf(_scoop_acc, 0.0, 1.0)
+		if fill_frac > 0.01:
+			_jar_overlay.draw_arc(_touch_screen, screen_r, -PI * 0.5, -PI * 0.5 + TAU * fill_frac, 36, Color("#FFE094", 0.96), 7.0, true)
+		if _hand_grains > 0:
+			var badge_txt := "+%d" % _hand_grains
+			var bsz := _ui_font.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 28)
+			var bp := _touch_screen + Vector2(0.0, -screen_r - 22.0)
+			var pill_st := StyleBoxFlat.new()
+			pill_st.bg_color = Color("#241B14E8")
+			pill_st.border_color = Color("#F5B85C")
+			pill_st.set_border_width_all(2)
+			pill_st.set_corner_radius_all(16)
+			_jar_overlay.draw_style_box(pill_st, Rect2(bp - Vector2(bsz.x * 0.5 + 14.0, 22.0), Vector2(bsz.x + 28.0, 38.0)))
+			_jar_overlay.draw_string(_ui_font, bp + Vector2(-bsz.x * 0.5, 6.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#FFE094"))
 
 	# Flying sand & gold grains
 	for f in _flying:
@@ -1229,13 +1282,12 @@ func _draw_jar_and_vfx() -> void:
 		var e: Vector2 = f["target"]
 		var p := s.lerp(e, t) + Vector2(0.0, -sin(t * PI) * 120.0)
 		var col := Color("#FFD56B") if bool(f["gold"]) else Color("#E8B76A")
-		_jar_overlay.draw_circle(p, 7.5 if bool(f["gold"]) else 5.0, col)
+		_jar_overlay.draw_circle(p, 8.0 if bool(f["gold"]) else 5.5, col)
 
-	# Floating +€ and combo popups
-	var font := ThemeDB.fallback_font
+	# Floating +€ and combo popups using Fredoka font
 	for fl in _floats:
 		var alpha := clampf(1.0 - float(fl["t"]) / 1.1, 0.0, 1.0)
 		var pos: Vector2 = fl["pos"] + Vector2(0.0, -float(fl["t"]) * 65.0)
 		var col: Color = fl["col"]
 		col.a = alpha
-		_jar_overlay.draw_string(font, pos, str(fl["txt"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, col)
+		_jar_overlay.draw_string(_ui_font, pos, str(fl["txt"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, col)

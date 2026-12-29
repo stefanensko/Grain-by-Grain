@@ -6,6 +6,13 @@
     "total_grains": 1000000,
     "pieces_per_grain": 1
   },
+  "strata": [
+    { "id": "gold_sand",  "name_key": "STRATUM_0", "max_depth": 0.16, "hardness": 1.0,  "value_mult": 1.0,  "color": "#EED397" },
+    { "id": "ochre",      "name_key": "STRATUM_1", "max_depth": 0.36, "hardness": 1.4,  "value_mult": 1.2,  "color": "#D99D52" },
+    { "id": "terracotta", "name_key": "STRATUM_2", "max_depth": 0.56, "hardness": 1.9,  "value_mult": 1.45, "color": "#C66A43" },
+    { "id": "rose_stone", "name_key": "STRATUM_3", "max_depth": 0.78, "hardness": 2.7,  "value_mult": 1.8,  "color": "#B9736B" },
+    { "id": "deep_basalt","name_key": "STRATUM_4", "max_depth": 1.01, "hardness": 3.8,  "value_mult": 2.3,  "color": "#6D4933" }
+  ],
   "tools": [
     { "id": "dito", "name_key": "TOOL_FINGER", "cap": 1, "rate": 1.6, "scoop_radius": 9.0, "push_radius": 7.0 },
     { "id": "cucchiaino", "name_key": "TOOL_SPOON", "cap": 10, "rate": 6.5, "scoop_radius": 15.0, "push_radius": 13.0 },
