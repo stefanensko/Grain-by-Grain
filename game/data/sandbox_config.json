@@ -1,32 +1,33 @@
 {
   "app": {
-    "build_number": 1,
-    "version_name": "0.1.0",
+    "build_number": 2,
+    "version_name": "0.2.0",
     "github_repo": "stefanensko/Grain-by-Grain",
     "apk_asset_name": "fondo.apk"
   },
   "sandbox": {
     "world_width": 432.0,
-    "headroom": 1000.0,
+    "headroom": 700.0,
     "default_grains": 1000000,
     "grain_presets": [10000, 100000, 500000, 1000000],
     "default_seed": 202601,
     "max_visible_instances": 120000,
-    "pick_radius": 10.0,
-    "push_radius": 24.0,
     "gravity_magnitude": 1000.0,
-    "awake_budget": 10000
+    "awake_budget": 5000
   },
   "theme": {
-    "bg_wall": "#1C1815",
-    "bg_shaft": "#26201B",
-    "surface": "#2E2620",
+    "bg_wall": "#191512",
+    "bg_shaft": "#241E19",
+    "surface": "#2D251F",
     "surface_container": "#3A3028",
-    "primary": "#E5A95C",
-    "on_primary": "#261808",
-    "text_primary": "#F5ECE2",
+    "surface_high": "#493C32",
+    "primary": "#F0AD52",
+    "on_primary": "#261706",
+    "secondary": "#6CC4DA",
+    "tertiary": "#5EEAD4",
+    "text_primary": "#F7EFE6",
     "text_secondary": "#C5B6A6",
-    "accent_held": "#FFD580",
-    "corner_radius": 18
+    "accent_gold": "#FFD56B",
+    "corner_radius": 22
   }
 }

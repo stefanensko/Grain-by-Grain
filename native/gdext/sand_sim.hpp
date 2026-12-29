@@ -26,6 +26,9 @@ public:
 	void release(Vector2 vel);
 	void discard_held();
 	int64_t get_held_id() const;
+	int scoop_at(Vector2 pos, float radius, int max_count);
+	int take_surface_grains(int max_count);
+	int64_t get_remaining_count() const;
 	void set_pusher(bool active, Vector2 pos, float radius);
 	void set_awake_budget(int budget);
 	void set_substeps(int substeps);

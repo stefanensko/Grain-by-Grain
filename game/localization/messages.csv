@@ -1,17 +1,49 @@
 keys,it
-APP_TITLE,FONDO — Sandbox Sabbia
-MODE_PICK,Prendi
-MODE_PUSH,Spingi
+APP_TITLE,FONDO
+LAYER_SAND,Strato 1 — Sabbia
+TOOL_FINGER,Dito
+TOOL_SPOON,Cucchiaino
+TOOL_TROWEL,Paletta
+TOOL_SHOVEL,Pala
+TOOL_BUCKET,Secchio
+TOOL_WHEELBARROW,Carriola
+BRANCH_TOOL,Attrezzi
+BRANCH_FAST,Velocità
+BRANCH_VALUE,Valore
+BRANCH_AUTO,Aiutanti
+BRANCH_ARCH,Archeologo
+HUD_REMAINING,%s granelli rimasti
+HUD_HAND,%d / %d
+HUD_BTN_TREE,Albero
+HUD_BTN_SETTINGS,Opzioni
+HUD_HINT_START,"Tieni premuto sulla sabbia per raccogliere, solleva per lanciare nel barattolo."
+HUD_HINT_SCROLL,Usa la barra a destra o due dita per scendere nel pozzo.
+HUD_SERIES,serie ×%d
+HUD_LAYER_DONE,Strato 1 completato! Hai raccolto 1.000.000 di granelli.
+TREE_TITLE,Albero dei potenziamenti
+TREE_CLOSE,Chiudi
+TREE_LV,Liv. %d / %d
+TREE_MAXED,Al massimo
+TREE_LOCKED,Sblocca prima: %s
+TREE_BUY,Compra — %s €
+TREE_BEFORE_AFTER,%s → %s
+SET_TITLE,Impostazioni
+SET_AUDIO,Suono sabbia
+SET_HAPTICS,Vibrazione
+SET_REDUCED_MOTION,Riduci movimenti
+SET_GRAVITY,Gravità
+SET_DEBUG,Pannello debug
+SET_RESET,Ricomincia partita
+SET_RESET_CONFIRM,"Sei sicuro? Azzererà monete, potenziamenti e sabbia dello Strato 1."
+SET_CANCEL,Annulla
+SET_CONFIRM,Conferma
+SET_ON,Attivo
+SET_OFF,Spento
 GRAVITY_TILT,Inclinazione
 GRAVITY_DOWN,Giù
 GRAVITY_LEFT,Sinistra
 GRAVITY_RIGHT,Destra
 GRAVITY_UP,Su
-BTN_DEBUG,Debug
-BTN_RESET,Rigenera
-BTN_GRAINS,Granelli
-HUD_DEPTH,Profondità: %d m
-HUD_GRAINS_FMT,%s granelli
 DBG_FPS,FPS: %d
 DBG_GRAINS,Granelli: %s tot | %s vis | %s attivi
 DBG_SIM,Sim: %.2f ms (coda: %d)
@@ -23,8 +55,58 @@ UPD_AVAILABLE,Nuova versione disponibile (Build #%d)
 UPD_DOWNLOADING,Scaricamento aggiornamento... %d%%
 UPD_INSTALLING,Apertura installazione...
 UPD_PERM_NEEDED,"Consenti l'installazione da questa app nelle impostazioni, poi premi Installa."
-UPD_BTN_UPDATE,Aggiorna ora
-UPD_BTN_LATER,Più tardi
 UPD_BTN_INSTALL,Installa
 UPD_ERROR,Aggiornamento non riuscito: %s
 UPD_UP_TO_DATE,App aggiornata (Build #%d)
+N_MANO_NAME,La tua mano
+N_MANO_DESC,"Tocca, raccogli, solleva. Tutto parte da un solo granello."
+N_GRANI_NAME,Più granelli
+N_GRANI_DESC,Porti un granello in più a ogni livello.
+N_T1_NAME,Cucchiaino
+N_T1_DESC,Nuovo attrezzo: raccogli fino a 10 granelli per volta.
+N_T2_NAME,Paletta
+N_T2_DESC,Raccogli fino a 50 granelli con una spinta più ampia.
+N_T3_NAME,Pala
+N_T3_DESC,Raccogli fino a 250 granelli per volta.
+N_T4_NAME,Secchio
+N_T4_DESC,Raccogli fino a 1.000 granelli per volta.
+N_T5_NAME,Carriola
+N_T5_DESC,Raccogli fino a 5.000 granelli per volta.
+N_MANICO_NAME,Manico lungo
+N_MANICO_DESC,+20% di capienza della mano a ogni livello.
+N_SVELTE_NAME,Dita svelte
+N_SVELTE_DESC,Raccogli il 15% più in fretta a ogni livello.
+N_AUTO_NAME,Lancio automatico
+N_AUTO_DESC,A mano piena i granelli partono da soli verso il barattolo.
+N_FIONDA_NAME,Fionda
+N_FIONDA_DESC,I lanci sono più rapidi del 20% a livello.
+N_SERIE_NAME,Serie
+N_SERIE_DESC,Lanci ravvicinati a mano piena: fino a +12% incasso per livello.
+N_SETACCIO_NAME,Setaccio
+N_SETACCIO_DESC,Ogni granello vale +0,25 € in più a livello.
+N_ORO_NAME,Granelli d'oro
+N_ORO_DESC,Probabilità di trovare un granello d'oro (+2% per livello).
+N_PEPITA_NAME,Pepite
+N_PEPITA_DESC,L'oro vale ancora di più (+5× per livello).
+N_FORMICA_NAME,Formica
+N_FORMICA_DESC,Una formica fisica che cammina sulla sabbia e porta granelli al barattolo.
+N_ZAMPE_NAME,Zampe veloci
+N_ZAMPE_DESC,Le formiche camminano il 25% più veloci a livello.
+N_ZAINO_NAME,Zainetto
+N_ZAINO_DESC,Ogni formica porta un granello in più per viaggio.
+N_TALPA_NAME,Talpa
+N_TALPA_DESC,Una talpa fisica che scava nella sabbia e provoca frane reali.
+N_ARTIGLI_NAME,Artigli
+N_ARTIGLI_DESC,Le talpe scavano il 45% più in fretta a livello.
+N_NASTRO_NAME,Nastro trasportatore
+N_NASTRO_DESC,Trasporta sabbia in continuo anche fuori schermo (+14 granelli/s).
+N_POMPA_NAME,Pompa a sabbia
+N_POMPA_DESC,Aspira sabbia dal pozzo senza sosta (+36 granelli/s).
+N_ESCAVATORE_NAME,Escavatore
+N_ESCAVATORE_DESC,Macchina pesante automatica (+85 granelli/s).
+N_PENNELLO_NAME,Pennello
+N_PENNELLO_DESC,Libera i reperti sepolti il 25% più in fretta (attivo da Tappa 3).
+N_RILEVATORE_NAME,Rilevatore
+N_RILEVATORE_DESC,Vibra vicino ai reperti sepolti nel pozzo (attivo da Tappa 3).
+N_FORTUNA_NAME,Fortuna
+N_FORTUNA_DESC,Aumenta la probabilità di reperti rari e leggendari (attivo da Tappa 3).

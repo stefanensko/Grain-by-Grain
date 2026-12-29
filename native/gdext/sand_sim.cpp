@@ -20,6 +20,9 @@ void SandSim::move_held(Vector2 pos) { world_.move_held(pos.x, pos.y); }
 void SandSim::release(Vector2 vel) { world_.release(vel.x, vel.y); }
 void SandSim::discard_held() { world_.discard_held(); }
 int64_t SandSim::get_held_id() const { return world_.held_id(); }
+int SandSim::scoop_at(Vector2 pos, float radius, int max_count) { return world_.scoop_at(pos.x, pos.y, radius, max_count); }
+int SandSim::take_surface_grains(int max_count) { return world_.take_surface_grains(max_count); }
+int64_t SandSim::get_remaining_count() const { return world_.remaining_count(); }
 void SandSim::set_pusher(bool active, Vector2 pos, float radius) { world_.set_pusher(active, pos.x, pos.y, radius); }
 void SandSim::set_awake_budget(int budget) { const_cast<fondo::SandParams &>(world_.params()).awake_budget = budget; }
 void SandSim::set_substeps(int substeps) { const_cast<fondo::SandParams &>(world_.params()).substeps = substeps < 1 ? 1 : substeps; }
@@ -34,9 +37,10 @@ int64_t SandSim::collect_visible(float y0, float y1, int64_t max_instances) {
 	world_.for_each_visible(y0, y1, [&](float x, float y, float r, uint8_t variant, uint8_t state) {
 		if (n >= max_instances) return;
 		float *o = out + n * kFloatsPerInstance;
-		// 2D transform, row-major 2x4: [xx, yx, 0, ox, xy, yy, 0, oy]. Quad mesh spans [-1,1], so scale = radius.
-		o[0] = r; o[1] = 0.0f; o[2] = 0.0f; o[3] = x;
-		o[4] = 0.0f; o[5] = r; o[6] = 0.0f; o[7] = y;
+		// 2D transform, row-major 2x4: [xx, yx, 0, ox, xy, yy, 0, oy]. Slight 1.08x visual scale keeps compact look.
+		const float vr = r * 1.08f;
+		o[0] = vr; o[1] = 0.0f; o[2] = 0.0f; o[3] = x;
+		o[4] = 0.0f; o[5] = vr; o[6] = 0.0f; o[7] = y;
 		o[8] = (float)variant * (1.0f / 255.0f);
 		o[9] = (float)state;
 		o[10] = r;
@@ -55,6 +59,7 @@ Dictionary SandSim::get_stats() const {
 	Dictionary d;
 	const fondo::SandStats &s = world_.stats();
 	d["total"] = s.total;
+	d["remaining"] = world_.remaining_count();
 	d["awake"] = s.awake;
 	d["pending_wake"] = s.pending_wake;
 	d["step_ms"] = s.step_ms;
@@ -73,6 +78,9 @@ void SandSim::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("release", "velocity"), &SandSim::release);
 	ClassDB::bind_method(D_METHOD("discard_held"), &SandSim::discard_held);
 	ClassDB::bind_method(D_METHOD("get_held_id"), &SandSim::get_held_id);
+	ClassDB::bind_method(D_METHOD("scoop_at", "pos", "radius", "max_count"), &SandSim::scoop_at);
+	ClassDB::bind_method(D_METHOD("take_surface_grains", "max_count"), &SandSim::take_surface_grains);
+	ClassDB::bind_method(D_METHOD("get_remaining_count"), &SandSim::get_remaining_count);
 	ClassDB::bind_method(D_METHOD("set_pusher", "active", "pos", "radius"), &SandSim::set_pusher);
 	ClassDB::bind_method(D_METHOD("set_awake_budget", "budget"), &SandSim::set_awake_budget);
 	ClassDB::bind_method(D_METHOD("set_substeps", "substeps"), &SandSim::set_substeps);

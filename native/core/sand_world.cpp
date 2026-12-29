@@ -36,64 +36,52 @@ void SandWorld::init(int64_t count, const SandParams &params, uint32_t seed) {
 	cs_ = 2.0f * rmax * 1.15f;
 	inv_cs_ = 1.0f / cs_;
 
-	// Hexagonal lattice with 4% slack so that no two grains overlap initially.
-	const float s = 2.0f * rmax * 1.04f;
-	const float row_h = s * 0.8660254f;
-	const float margin = rmax + 0.05f;
-	int cols_even = (int)std::floor((p_.width - 2.0f * margin) / s) + 1;
-	int cols_odd = (int)std::floor((p_.width - 2.0f * margin - 0.5f * s) / s) + 1;
-	int64_t rows = 0, placed = 0;
-	while (placed < count) {
-		placed += (rows & 1) ? cols_odd : cols_even;
-		rows++;
-	}
-	// Pass 1: radii, columns and "resting" heights above the floor. Each grain is lowered until it touches
-	// the grains supporting it, so the initial pile is a genuine equilibrium (no sagging, no wake-up storm).
-	std::vector<float> yu((size_t)count, 0.0f); // height of the grain centre above the floor
-	std::vector<int32_t> row_begin((size_t)rows + 1, 0);
+	// Pass 1: tight row-by-row packing in true equilibrium (no wide horizontal gaps, no initial overlap).
+	std::vector<float> yu((size_t)count, 0.0f);
+	std::vector<int32_t> row_begin;
+	row_begin.reserve((size_t)(count / 150) + 16);
 	{
 		int64_t id = 0;
-		for (int64_t row = 0; row < rows && id < count; ++row) {
-			row_begin[(size_t)row] = (int32_t)id;
-			const int cols = (row & 1) ? cols_odd : cols_even;
-			const float x0 = margin + ((row & 1) ? 0.5f * s : 0.0f);
-			int64_t remaining = count - id;
-			std::vector<uint8_t> use((size_t)cols, 1);
-			if (remaining < cols) {
-				std::fill(use.begin(), use.end(), 0);
-				int64_t put = 0;
-				while (put < remaining) {
-					int c = (int)(rnd() % (uint32_t)cols);
-					if (!use[(size_t)c]) { use[(size_t)c] = 1; put++; }
-				}
-			}
-			for (int c = 0; c < cols && id < count; ++c) {
-				if (!use[(size_t)c]) continue;
+		int64_t row = 0;
+		const float margin = 0.05f;
+		while (id < count) {
+			row_begin.push_back((int32_t)id);
+			float cur_x = margin + ((row & 1) ? p_.r_base * 0.92f : 0.0f);
+			// Previous row support window (check up to 2 rows below for irregular radii)
+			const int64_t prev_first_row = row >= 2 ? row - 2 : (row == 1 ? 0 : -1);
+			int32_t q_hint = (prev_first_row >= 0) ? row_begin[(size_t)prev_first_row] : 0;
+			const int32_t q_end = row_begin[(size_t)row];
+			while (id < count) {
 				const uint32_t a = rnd();
 				const float u = (float)(a & 0xFFFF) / 65535.0f;
 				const float ri = p_.r_base * (1.0f + p_.r_var * (2.0f * u - 1.0f));
-				const float jx = ((float)((a >> 16) & 0xFF) / 255.0f * 2.0f - 1.0f) * 0.03f;
-				x_[(size_t)id] = x0 + (float)c * s + jx;
+				const float xi = cur_x + ri;
+				if (xi + ri + margin > p_.width) break;
+				x_[(size_t)id] = xi;
 				r_[(size_t)id] = ri;
 				variant_[(size_t)id] = (uint8_t)(rnd() >> 11);
-				float h = ri; // floor contact for the first row
+				float h = ri;
 				if (row > 0) {
 					h = 0.0f;
-					// supports: previous row grains within reach
-					const int32_t pb = row_begin[(size_t)row - 1], pe = row_begin[(size_t)row];
-					for (int32_t q = pb; q < pe; ++q) {
-						const float dx = x_[(size_t)id] - x_[(size_t)q];
+					// Scan supporting grains from previous 1-2 rows
+					const int32_t pb = row_begin[(size_t)row - 1];
+					while (q_hint < pb && x_[(size_t)q_hint] < xi - 2.4f * rmax) q_hint++;
+					for (int32_t q = q_hint; q < q_end; ++q) {
+						const float dx = xi - x_[(size_t)q];
 						const float rr = ri + r_[(size_t)q];
+						if (dx < -rr && q >= pb) break;
 						if (std::fabs(dx) >= rr) continue;
 						h = std::max(h, yu[(size_t)q] + std::sqrt(rr * rr - dx * dx));
 					}
-					if (h <= 0.0f) h = ri; // unsupported (cannot happen with full rows)
+					if (h <= 0.0f) h = ri;
 				}
 				yu[(size_t)id] = h;
+				cur_x = xi + ri + 0.015f;
 				id++;
 			}
+			row++;
 		}
-		row_begin[(size_t)rows] = (int32_t)id;
+		row_begin.push_back((int32_t)id);
 		n_ = id;
 	}
 	float top = 0.0f;
@@ -105,12 +93,13 @@ void SandWorld::init(int64_t count, const SandParams &params, uint32_t seed) {
 	gh_ = (int)std::ceil(height_ * inv_cs_) + 1;
 	head1_.assign((size_t)gw_ * gh_, -1);
 	head2_.assign((size_t)gw_ * gh_, -1);
-	int64_t id = 0;
-	for (; id < n_; ++id) {
+	for (int64_t id = 0; id < n_; ++id) {
 		y_[(size_t)id] = height_ - yu[(size_t)id];
 		insert_sleeper((int32_t)id);
 	}
-	n_ = id;
+	remaining_ = n_;
+	top_scan_row_ = cell_y(pile_top_);
+	held_ = -1;
 	stats_ = SandStats();
 	stats_.total = n_;
 }
@@ -267,6 +256,98 @@ void SandWorld::discard_held() {
 	if (held_ < 0) return;
 	state_[(size_t)held_] = REMOVED;
 	held_ = -1;
+	if (remaining_ > 0) remaining_--;
+}
+
+int SandWorld::scoop_at(float px, float py, float radius, int max_count) {
+	if (max_count <= 0 || radius <= 0.0f) return 0;
+	const float r2 = radius * radius;
+	struct Cand { float d2; int32_t id; };
+	std::vector<Cand> cands;
+	cands.reserve((size_t)std::min(max_count * 4, 2048));
+	const int cx0 = cell_x(px - radius), cx1 = cell_x(px + radius);
+	const int cy0 = cell_y(py - radius), cy1 = cell_y(py + radius);
+	for (int cy = cy0; cy <= cy1; ++cy) {
+		for (int cx = cx0; cx <= cx1; ++cx) {
+			for (int32_t j = head1_[(size_t)cy * gw_ + cx]; j >= 0; j = next1_[j]) {
+				const float dx = x_[j] - px, dy = y_[j] - py;
+				const float d2 = dx * dx + dy * dy;
+				if (d2 <= r2) cands.push_back({d2, j});
+			}
+		}
+	}
+	for (int32_t j : awake_) {
+		const float dx = x_[j] - px, dy = y_[j] - py;
+		const float d2 = dx * dx + dy * dy;
+		if (d2 <= r2) cands.push_back({d2, j});
+	}
+	if (cands.empty()) return 0;
+	if ((int)cands.size() > max_count) {
+		std::nth_element(cands.begin(), cands.begin() + max_count, cands.end(),
+			[](const Cand &a, const Cand &b) { return a.d2 < b.d2; });
+		cands.resize((size_t)max_count);
+	}
+	int removed = 0;
+	for (const Cand &c : cands) {
+		const int32_t i = c.id;
+		if (state_[i] == SLEEP) {
+			remove_sleeper(i);
+		} else if (state_[i] == AWAKE) {
+			const int32_t pos = apos_[i];
+			const int32_t last = awake_.back();
+			awake_[(size_t)pos] = last;
+			apos_[last] = pos;
+			awake_.pop_back();
+			apos_[i] = -1;
+		} else {
+			continue;
+		}
+		state_[i] = REMOVED;
+		removed++;
+		if (remaining_ > 0) remaining_--;
+	}
+	if (removed > 0) {
+		wake_around(px, py, radius + 5.0f * p_.r_base);
+	}
+	return removed;
+}
+
+int SandWorld::take_surface_grains(int max_count) {
+	if (max_count <= 0 || remaining_ <= 0) return 0;
+	int removed = 0;
+	// Scan downward from top_scan_row_ through sleeping grid to remove real grains from the top of the pile
+	while (removed < max_count && top_scan_row_ < gh_) {
+		bool found_in_row = false;
+		const int col_start = (int)(rnd() % (uint32_t)gw_);
+		for (int step = 0; step < gw_ && removed < max_count; ++step) {
+			const int cx = (col_start + step) % gw_;
+			const size_t c = (size_t)top_scan_row_ * gw_ + cx;
+			while (head1_[c] >= 0 && removed < max_count) {
+				const int32_t i = head1_[c];
+				found_in_row = true;
+				remove_sleeper(i);
+				state_[i] = REMOVED;
+				removed++;
+				if (remaining_ > 0) remaining_--;
+				if (removed <= 8) wake_around(x_[i], y_[i], 4.0f * p_.r_base);
+			}
+		}
+		if (!found_in_row) {
+			top_scan_row_++;
+		} else {
+			break;
+		}
+	}
+	// If sleepers are exhausted, take from awake grains
+	while (removed < max_count && !awake_.empty()) {
+		const int32_t i = awake_.back();
+		awake_.pop_back();
+		apos_[i] = -1;
+		state_[i] = REMOVED;
+		removed++;
+		if (remaining_ > 0) remaining_--;
+	}
+	return removed;
 }
 
 void SandWorld::set_pusher(bool active, float x, float y, float radius) {
@@ -287,6 +368,7 @@ int64_t SandWorld::add_grain(float x, float y, float vx, float vy) {
 	state_[i] = AWAKE;
 	apos_[i] = (int32_t)awake_.size();
 	awake_.push_back(i);
+	remaining_++;
 	stats_.total = n_;
 	return i;
 }

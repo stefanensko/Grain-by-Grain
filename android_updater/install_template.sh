@@ -14,6 +14,7 @@ s = open(path, "r", encoding="utf-8").read()
 
 perm_block = """    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 """
 if "REQUEST_INSTALL_PACKAGES" not in s:
     s = s.replace("<supports-screens", perm_block + "\n    <supports-screens", 1)

@@ -17,14 +17,14 @@ struct SandParams {
 	float gravity = 1000.0f;   // units / s^2
 	int substeps = 3;
 	int iterations = 4;
-	float mu_static = 0.4f;
-	float mu_kinetic = 0.30f;
+	float mu_static = 0.25f;
+	float mu_kinetic = 0.18f;
 	float damping = 0.997f;    // per substep velocity damping
-	float contact_damping = 0.90f; // per-substep velocity factor for grains in contact (bulk friction / rolling resistance)
+	float contact_damping = 0.91f; // per-substep velocity factor for grains in contact (bulk friction / rolling resistance)
 	float max_speed = 250.0f;  // units / s (keeps displacement per substep < one diameter)
-	float wake_speed = 15.0f;  // moving faster than this wakes touching sleepers
-	float sleep_speed = 7.0f;  // slower than this for sleep_frames => sleep
-	int sleep_frames = 14;
+	float wake_speed = 16.0f;  // moving faster than this wakes touching sleepers
+	float sleep_speed = 7.8f;  // slower than this for sleep_frames => sleep
+	int sleep_frames = 10;
 	int awake_budget = 10000;  // max simultaneously simulated grains
 	float headroom = 1000.0f;  // empty space above the pile
 };
@@ -55,6 +55,12 @@ public:
 	// Permanently removes the held grain from the simulation (it was delivered to the jar).
 	void discard_held();
 	int64_t held_id() const { return held_; }
+
+	// Removes up to max_count nearest grains within radius of (x, y) and wakes neighbours. Returns removed count.
+	int scoop_at(float x, float y, float radius, int max_count);
+	// Removes up to max_count grains near the current top of the pile (used by off-screen machines). Returns removed count.
+	int take_surface_grains(int max_count);
+	int64_t remaining_count() const { return remaining_; }
 
 	void set_pusher(bool active, float x, float y, float radius);
 
@@ -113,7 +119,9 @@ private:
 	SandParams p_;
 	SandStats stats_;
 	int64_t n_ = 0;
+	int64_t remaining_ = 0;
 	int64_t capacity_ = 0;
+	int top_scan_row_ = 0;
 	float height_ = 0, pile_top_ = 0;
 	float cs_ = 2.7f, inv_cs_ = 1.0f / 2.7f;
 	int gw_ = 0, gh_ = 0;
