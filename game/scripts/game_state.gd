@@ -103,12 +103,18 @@ func get_stats() -> Dictionary:
 	var pump_gps := float(lv("pompa")) * float(machine_rates.get("pump_per_lv", 36.0))
 	var excavator_gps := float(lv("escavatore")) * float(machine_rates.get("excavator_per_lv", 85.0))
 
+	var jar_lv := lv("giara")
+	var jar_caps: Array[int] = [0, 25, 75, 220, 650]
+	var jar_cap: int = jar_caps[clampi(jar_lv, 0, jar_caps.size() - 1)]
+
 	return {
 		"tool_idx": t_idx,
 		"tool_name_key": str(tool["name_key"]),
 		"scoop_radius": float(tool["scoop_radius"]),
 		"push_radius": float(tool["push_radius"]),
 		"cap": maxi(1, cap),
+		"has_jar": jar_lv > 0,
+		"jar_cap": jar_cap,
 		"rate": rate,
 		"value": value,
 		"gold_p": gold_p,
@@ -175,6 +181,11 @@ func preview_before_after(node_id: String) -> String:
 	var cur := lv(node_id)
 	var st := get_stats()
 	match node_id:
+		"giara":
+			var caps: Array[int] = [0, 25, 75, 220, 650]
+			var c0 := caps[clampi(cur, 0, caps.size() - 1)]
+			var c1 := caps[clampi(cur + 1, 0, caps.size() - 1)]
+			return ("Sblocca Giara (%d)" % c1) if cur == 0 else ("%d → %d granelli" % [c0, c1])
 		"grani": return "%d → %d" % [st["cap"], st["cap"] + 1]
 		"t1": return "%d → 10" % st["cap"]
 		"t2": return "%d → 50" % st["cap"]

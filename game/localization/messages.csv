@@ -22,8 +22,10 @@ HUD_REMAINING,%s granelli rimasti
 HUD_HAND,%d / %d
 HUD_BTN_TREE,Albero
 HUD_BTN_SETTINGS,Opzioni
-HUD_HINT_START,"Tieni premuto sulla sabbia per raccogliere, solleva per lanciare nel barattolo."
-HUD_HINT_SCROLL,Usa la barra a destra o due dita per scendere nel pozzo.
+HUD_HINT_START,"Tieni premuto sulla sabbia per raccogliere, poi solleva per fondere nella Fornace."
+HUD_HINT_JAR,"Riempi la Giara sulla sabbia, poi trascinala su nella Fornace per svuotarla!"
+HUD_HINT_SCROLL,"Pizzica con due dita per zoomare o trascina la barra a destra per scendere."
+HUD_FURNACE_DROP,Rilascia nella Fornace!
 HUD_SERIES,serie ×%d
 HUD_LAYER_DONE,Strato 1 completato! Hai raccolto 1.000.000 di granelli.
 TREE_TITLE,Albero dei potenziamenti
@@ -66,6 +68,8 @@ UPD_ERROR,Aggiornamento non riuscito: %s
 UPD_UP_TO_DATE,App aggiornata (Build #%d)
 N_MANO_NAME,La tua mano
 N_MANO_DESC,"Tocca, raccogli, solleva. Tutto parte da un solo granello."
+N_GIARA_NAME,Giara di vetro
+N_GIARA_DESC,"Si posa sulla sabbia e raccoglie i granelli al posto tuo. Trascinala nella Fornace per svuotarla!"
 N_GRANI_NAME,Più granelli
 N_GRANI_DESC,Porti un granello in più a ogni livello.
 N_T1_NAME,Cucchiaino

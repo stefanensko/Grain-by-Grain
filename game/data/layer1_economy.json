@@ -36,6 +36,7 @@
   },
   "nodes": [
     { "id": "mano", "name_key": "N_MANO_NAME", "desc_key": "N_MANO_DESC", "icon": "hand", "branch": "tool", "x": 0, "y": 0, "parent": "", "max_level": 1, "base_cost": 0, "cost_mul": 1.0 },
+    { "id": "giara", "name_key": "N_GIARA_NAME", "desc_key": "N_GIARA_DESC", "icon": "jar", "branch": "tool", "x": 1, "y": -1, "parent": "mano", "max_level": 4, "base_cost": 25, "cost_mul": 3.5 },
     { "id": "grani", "name_key": "N_GRANI_NAME", "desc_key": "N_GRANI_DESC", "icon": "grain", "branch": "tool", "x": 0, "y": -1, "parent": "mano", "max_level": 4, "base_cost": 8, "cost_mul": 2.4 },
     { "id": "t1", "name_key": "N_T1_NAME", "desc_key": "N_T1_DESC", "icon": "spoon", "branch": "tool", "x": 0, "y": -2, "parent": "grani", "max_level": 1, "base_cost": 160, "cost_mul": 1.0 },
     { "id": "t2", "name_key": "N_T2_NAME", "desc_key": "N_T2_DESC", "icon": "trowel", "branch": "tool", "x": 0, "y": -3, "parent": "t1", "max_level": 1, "base_cost": 4500, "cost_mul": 1.0 },

@@ -8,6 +8,8 @@ All assets in FONDO are either original/procedurally generated or free-licensed 
 | --- | --- | --- | --- |
 | 2.5D Sand Strata Shader | `game/shaders/grain.gdshader` | Original procedural Godot shader (5 divided geological strata, sedimentary seams, quartz glints) | Project license (original) |
 | Apothecary Glass Jar Sprite | `game/assets/textures/glass_jar.png` | Original AI-generated 2.5D glass jar artwork with custom alpha extraction | Project license (original) |
+| Sunlit Sandstone Fornace Alcove | `game/assets/textures/furnace_alcove.png` | Original AI-generated 2.5D sandstone furnace cavern header | Project license (original) |
+| Stratified Sandstone Rock Wall | `game/assets/textures/sandstone_wall.png` | Original AI-generated seamless 2.5D sandstone canyon rock wall | Project license (original) |
 | Fredoka Rounded Display Font | `game/assets/fonts/Fredoka.ttf` | Google Fonts (`google/fonts` `ofl/fredoka`, Milena Brandão) | SIL Open Font License 1.1 (OFL) |
 | App Icon | `game/icon.svg` | Original vector SVG created for FONDO | Project license (original) |
 | UI Styling & Palette | `game/data/sandbox_config.json` | Original Material 3 Expressive-inspired warm palette tokens | Project license (original) |

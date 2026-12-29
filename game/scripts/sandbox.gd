@@ -16,49 +16,68 @@ var _multimesh: MultiMesh
 var _shader_mat: ShaderMaterial
 var _camera: Camera2D
 var _helpers_node: Node2D
-var _jar_overlay: Control
+var _stage_overlay: Control
 var _minimap_ctrl: Control
+
+# High-craft 2.5D art assets
+var _furnace_tex: Texture2D
+var _wall_tex: Texture2D
 var _jar_tex: Texture2D
 var _ui_font: Font
 
 var _world_width: float = 432.0
 var _world_height: float = 11000.0
-var _headroom: float = 700.0
+var _headroom: float = 420.0
 var _max_instances: int = 120000
 var _gravity_mag: float = 1000.0
 var _awake_budgets: Array = [5000, 10000]
 var _budget_idx: int = 0
 var _smooth_gravity: Vector2 = Vector2(0.0, 1000.0)
 
-# Gameplay state
+# Camera & Zoom state (1.0x full shaft -> 4.5x macro grain view!)
+var _user_zoom: float = 1.0
+var _zoom_presets: Array[float] = [1.0, 2.0, 3.8]
+var _zoom_preset_idx: int = 0
+var _cam_x: float = 216.0
+var _cam_y: float = 0.0
+
+# Gameplay state: Hand (pre-Giara) & Physical Draggable Giara (post-Giara)
 var _hand_grains: int = 0
 var _hand_golds: int = 0
 var _hand_value_sum: float = 0.0
+var _jar_grains: int = 0
+var _jar_golds: int = 0
+var _jar_value_sum: float = 0.0
+var _jar_screen_pos: Vector2 = Vector2.ZERO
+var _dragging_jar: bool = false
+var _jar_touch_idx: int = -1
+
 var _scoop_acc: float = 0.0
 var _launch_cool: float = 0.0
 var _combo: int = 0
 var _combo_timer: float = 0.0
 var _shown_coins: float = 0.0
-var _jar_bounce: float = 0.0
-var _jar_fill: float = 0.0
+var _furnace_flare: float = 0.0
+var _fire_phase: float = 0.0
 var _machine_acc: float = 0.0
 var _save_timer: float = 0.0
 var _hud_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 # Visual particles & physical helpers
-var _flying: Array = []
-var _floats: Array = []
+var _flying: Array = []   # [{start, target, t, dur, gold}]
+var _embers: Array = []   # [{pos, vel, t, dur, col}]
+var _floats: Array = []   # [{pos, txt, t, col}]
 var _ants: Array = []
 var _moles: Array = []
 
-# Touch tracking
+# Multi-touch tracking (single finger scoop/drag jar, two fingers pinch-zoom + pan)
 var _touches: Dictionary = {}
 var _primary_touch: int = -1
 var _touch_world: Vector2 = Vector2.ZERO
 var _touch_screen: Vector2 = Vector2.ZERO
-var _scroll_prev_y: float = 0.0
-var _cam_y: float = 0.0
+var _pinch_prev_dist: float = 0.0
+var _pinch_prev_mid: Vector2 = Vector2.ZERO
 var _minimap_dragging: bool = false
 
 # UI nodes
@@ -71,6 +90,7 @@ var _hand_count_lbl: Label
 var _hand_bar: ProgressBar
 var _tree_btn: Button
 var _tree_badge: Label
+var _zoom_btn: Button
 var _hint_lbl: Label
 var _stratum_lbl: Label
 var _debug_panel: PanelContainer
@@ -127,7 +147,6 @@ func _load_config() -> void:
 			_cfg = parsed
 	var sb: Dictionary = _cfg.get("sandbox", {})
 	_world_width = float(sb.get("world_width", 432.0))
-	_headroom = float(sb.get("headroom", 700.0))
 	_max_instances = int(sb.get("max_visible_instances", 120000))
 	_gravity_mag = float(sb.get("gravity_magnitude", 1000.0))
 
@@ -170,6 +189,8 @@ func _setup_world_nodes() -> void:
 	_helpers_node.draw.connect(_draw_helpers_on_top)
 	add_child(_helpers_node)
 
+	_furnace_tex = load("res://assets/textures/furnace_alcove.png") as Texture2D
+	_wall_tex = load("res://assets/textures/sandstone_wall.png") as Texture2D
 	_jar_tex = load("res://assets/textures/glass_jar.png") as Texture2D
 	_ui_font = load("res://assets/fonts/Fredoka.ttf") as Font
 	if _ui_font == null:
@@ -193,9 +214,14 @@ func _init_simulation() -> void:
 
 	_shader_mat.set_shader_parameter("surface_y", _sim.get_surface_y())
 	_shader_mat.set_shader_parameter("world_height", _world_height)
-	_cam_y = _sim.get_surface_y() + 180.0
+	_cam_x = _world_width * 0.5
+	_cam_y = _sim.get_surface_y() + 260.0
 	_hand_grains = 0
 	_hand_golds = 0
+	_hand_value_sum = 0.0
+	_jar_grains = 0
+	_jar_golds = 0
+	_jar_value_sum = 0.0
 	_scoop_acc = 0.0
 	_ants.clear()
 	_moles.clear()
@@ -203,7 +229,7 @@ func _init_simulation() -> void:
 	queue_redraw()
 
 
-func _pill(hex: String, radius: int = 24, border_hex: String = "", border_w: int = 0, shadow_sz: int = 0) -> StyleBoxFlat:
+func _pill(hex: String, radius: int = 28, border_hex: String = "", border_w: int = 0, shadow_sz: int = 0) -> StyleBoxFlat:
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(hex)
 	st.set_corner_radius_all(radius)
@@ -211,11 +237,11 @@ func _pill(hex: String, radius: int = 24, border_hex: String = "", border_w: int
 		st.border_color = Color(border_hex)
 		st.set_border_width_all(border_w)
 	if shadow_sz > 0:
-		st.shadow_color = Color(0.0, 0.0, 0.0, 0.38)
+		st.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
 		st.shadow_size = shadow_sz
-		st.shadow_offset = Vector2(0, 4)
-	st.content_margin_left = 20
-	st.content_margin_right = 20
+		st.shadow_offset = Vector2(0, 5)
+	st.content_margin_left = 22
+	st.content_margin_right = 22
 	st.content_margin_top = 12
 	st.content_margin_bottom = 12
 	return st
@@ -223,10 +249,10 @@ func _pill(hex: String, radius: int = 24, border_hex: String = "", border_w: int
 
 func _setup_ui() -> void:
 	var theme_cfg: Dictionary = _cfg.get("theme", {})
-	var prim := str(theme_cfg.get("primary", "#F0AD52"))
-	var on_prim := str(theme_cfg.get("on_primary", "#241405"))
-	var txt := str(theme_cfg.get("text_primary", "#F7EFE6"))
-	var txt2 := str(theme_cfg.get("text_secondary", "#CBBBA9"))
+	var prim := "#F4B254"
+	var on_prim := "#261505"
+	var txt := "#FFF6EB"
+	var txt2 := "#E3D2BE"
 
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
@@ -240,32 +266,32 @@ func _setup_ui() -> void:
 	var win_size := DisplayServer.window_get_size()
 	if win_size.y > 0 and safe.size.y > 0:
 		var scale_y := 2400.0 / float(win_size.y)
-		_top_pad = maxf(44.0, float(safe.position.y) * scale_y + 18.0)
-		_bot_pad = maxf(40.0, float(win_size.y - (safe.position.y + safe.size.y)) * scale_y + 18.0)
+		_top_pad = maxf(48.0, float(safe.position.y) * scale_y + 18.0)
+		_bot_pad = maxf(44.0, float(win_size.y - (safe.position.y + safe.size.y)) * scale_y + 18.0)
 
-	# Glass Jar + Flying Grains + Floating +€ Overlay
-	_jar_overlay = Control.new()
-	_jar_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_jar_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_jar_overlay.draw.connect(_draw_jar_and_vfx)
-	root.add_child(_jar_overlay)
+	# Full-screen stage overlay: Fixed Fornace Alcove at top, Draggable Giara on sand, Gathering Ring, Flying Grains, Embers, +€!
+	_stage_overlay = Control.new()
+	_stage_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage_overlay.draw.connect(_draw_stage_overlay)
+	root.add_child(_stage_overlay)
 
-	# Top Header Bar: Circular Settings | Frosted Obsidian Wallet Pill | Circular Audio
+	# Top Header Bar over the sunlit Fornace Alcove: Settings | Frosted Obsidian-Gold Wallet Pill | Audio
 	var top_bar := HBoxContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_left = 24
-	top_bar.offset_right = -24
+	top_bar.offset_left = 26
+	top_bar.offset_right = -26
 	top_bar.offset_top = _top_pad
-	top_bar.offset_bottom = _top_pad + 132
-	top_bar.add_theme_constant_override("separation", 16)
+	top_bar.offset_bottom = _top_pad + 148
+	top_bar.add_theme_constant_override("separation", 18)
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_bar)
 
 	var set_btn := Button.new()
-	set_btn.custom_minimum_size = Vector2(92, 92)
+	set_btn.custom_minimum_size = Vector2(98, 98)
 	set_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	set_btn.add_theme_stylebox_override("normal", _pill("#261F1AD8", 46, "#66554580", 2, 8))
-	set_btn.add_theme_stylebox_override("pressed", _pill("#3A2F27EE", 46, "#88725D", 2, 4))
+	set_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE0", 49, "#D9A96C70", 2, 10))
+	set_btn.add_theme_stylebox_override("pressed", _pill("#543D2BEE", 49, "#F4C27A", 2, 4))
 	set_btn.pressed.connect(func():
 		_refresh_settings_labels()
 		_settings_panel.visible = not _settings_panel.visible
@@ -279,7 +305,7 @@ func _setup_ui() -> void:
 
 	var wallet_panel := PanelContainer.new()
 	wallet_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	wallet_panel.add_theme_stylebox_override("panel", _pill("#211A15DC", 40, "#6E5A4678", 2, 12))
+	wallet_panel.add_theme_stylebox_override("panel", _pill("#2C2017E8", 48, "#C7965888", 2, 14))
 	top_bar.add_child(wallet_panel)
 
 	var wv := VBoxContainer.new()
@@ -288,36 +314,36 @@ func _setup_ui() -> void:
 
 	_coins_lbl = Label.new()
 	_coins_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_coins_lbl.add_theme_font_size_override("font_size", 44)
-	_coins_lbl.add_theme_color_override("font_color", Color("#F5CE86"))
+	_coins_lbl.add_theme_font_size_override("font_size", 52)
+	_coins_lbl.add_theme_color_override("font_color", Color("#F9D896"))
 	wv.add_child(_coins_lbl)
 
 	_progress_bar = ProgressBar.new()
 	_progress_bar.min_value = 0.0
 	_progress_bar.max_value = 1.0
 	_progress_bar.show_percentage = false
-	_progress_bar.custom_minimum_size = Vector2(0, 12)
+	_progress_bar.custom_minimum_size = Vector2(0, 14)
 	var pbg := StyleBoxFlat.new()
-	pbg.bg_color = Color("#130E0B")
-	pbg.set_corner_radius_all(6)
+	pbg.bg_color = Color("#18100A")
+	pbg.set_corner_radius_all(7)
 	var pfg := StyleBoxFlat.new()
-	pfg.bg_color = Color("#F0B254")
-	pfg.set_corner_radius_all(6)
+	pfg.bg_color = Color("#F5BA5E")
+	pfg.set_corner_radius_all(7)
 	_progress_bar.add_theme_stylebox_override("background", pbg)
 	_progress_bar.add_theme_stylebox_override("fill", pfg)
 	wv.add_child(_progress_bar)
 
 	_left_lbl = Label.new()
 	_left_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_left_lbl.add_theme_font_size_override("font_size", 21)
+	_left_lbl.add_theme_font_size_override("font_size", 24)
 	_left_lbl.add_theme_color_override("font_color", Color(txt2))
 	wv.add_child(_left_lbl)
 
 	var snd_btn := Button.new()
-	snd_btn.custom_minimum_size = Vector2(92, 92)
+	snd_btn.custom_minimum_size = Vector2(98, 98)
 	snd_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	snd_btn.add_theme_stylebox_override("normal", _pill("#261F1AD8", 46, "#66554580", 2, 8))
-	snd_btn.add_theme_stylebox_override("pressed", _pill("#3A2F27EE", 46, "#88725D", 2, 4))
+	snd_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE0", 49, "#D9A96C70", 2, 10))
+	snd_btn.add_theme_stylebox_override("pressed", _pill("#543D2BEE", 49, "#F4C27A", 2, 4))
 	snd_btn.pressed.connect(func():
 		_state.settings["audio"] = not bool(_state.settings.get("audio", true))
 		_apply_settings()
@@ -330,62 +356,74 @@ func _setup_ui() -> void:
 	snd_btn.add_child(_snd_icon_ctrl)
 	top_bar.add_child(snd_btn)
 
-	# Sleek Right-Edge Geological Strata Depth Minimap (replaces raw VSlider)
+	# One-Handed Quick Zoom Pill (left edge, cycles 1x -> 2x -> 3.8x)
+	_zoom_btn = Button.new()
+	_zoom_btn.text = "1×"
+	_zoom_btn.position = Vector2(24, _top_pad + 470)
+	_zoom_btn.custom_minimum_size = Vector2(86, 86)
+	_zoom_btn.add_theme_font_size_override("font_size", 28)
+	_zoom_btn.add_theme_stylebox_override("normal", _pill("#332418DC", 43, "#D9A96C70", 2, 8))
+	_zoom_btn.add_theme_stylebox_override("pressed", _pill("#543D2BEE", 43, "#F4C27A", 2, 4))
+	_zoom_btn.add_theme_color_override("font_color", Color("#F9D896"))
+	_zoom_btn.pressed.connect(_on_cycle_zoom)
+	root.add_child(_zoom_btn)
+
+	# Sleek Right-Edge 5-Strata Depth Minimap
 	_minimap_ctrl = Control.new()
 	_minimap_ctrl.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	_minimap_ctrl.offset_left = -56
+	_minimap_ctrl.offset_left = -60
 	_minimap_ctrl.offset_right = -14
-	_minimap_ctrl.offset_top = _top_pad + 270
-	_minimap_ctrl.offset_bottom = -(_bot_pad + 210)
+	_minimap_ctrl.offset_top = _top_pad + 465
+	_minimap_ctrl.offset_bottom = -(_bot_pad + 225)
 	_minimap_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
 	_minimap_ctrl.draw.connect(_draw_depth_minimap)
 	_minimap_ctrl.gui_input.connect(_on_minimap_input)
 	root.add_child(_minimap_ctrl)
 
-	# Subtle Hint Pill above bottom bar
+	# Stratum Hardness & Value Badge (tucked cleanly at the base of the Fornace ledge)
+	_stratum_lbl = Label.new()
+	_stratum_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stratum_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_stratum_lbl.offset_left = 150
+	_stratum_lbl.offset_right = -150
+	_stratum_lbl.offset_top = _top_pad + 422
+	_stratum_lbl.offset_bottom = _top_pad + 474
+	_stratum_lbl.add_theme_font_size_override("font_size", 24)
+	_stratum_lbl.add_theme_color_override("font_color", Color("#FCE0A2"))
+	_stratum_lbl.add_theme_stylebox_override("normal", _pill("#2A1D13DF", 22, "#C7965878", 2, 6))
+	root.add_child(_stratum_lbl)
+
+	# Contextual Hint Pill above bottom bar
 	_hint_lbl = Label.new()
 	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_hint_lbl.offset_left = 56
-	_hint_lbl.offset_right = -56
-	_hint_lbl.offset_top = -(_bot_pad + 216)
-	_hint_lbl.offset_bottom = -(_bot_pad + 148)
-	_hint_lbl.add_theme_font_size_override("font_size", 22)
+	_hint_lbl.offset_left = 48
+	_hint_lbl.offset_right = -48
+	_hint_lbl.offset_top = -(_bot_pad + 226)
+	_hint_lbl.offset_bottom = -(_bot_pad + 150)
+	_hint_lbl.add_theme_font_size_override("font_size", 24)
 	_hint_lbl.add_theme_color_override("font_color", Color(txt))
-	_hint_lbl.add_theme_stylebox_override("normal", _pill("#1E1713DF", 22, "#59483B66", 1))
+	_hint_lbl.add_theme_stylebox_override("normal", _pill("#2A1E15E6", 24, "#C7965866", 2, 8))
 	root.add_child(_hint_lbl)
 
-	# Stratum Hardness & Bonus Pill (top-center below jar)
-	_stratum_lbl = Label.new()
-	_stratum_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stratum_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_stratum_lbl.offset_left = 180
-	_stratum_lbl.offset_right = -180
-	_stratum_lbl.offset_top = _top_pad + 340
-	_stratum_lbl.offset_bottom = _top_pad + 388
-	_stratum_lbl.add_theme_font_size_override("font_size", 20)
-	_stratum_lbl.add_theme_color_override("font_color", Color("#F5CE86"))
-	_stratum_lbl.add_theme_stylebox_override("normal", _pill("#1E1713C8", 18, "#6E5A4666", 1))
-	root.add_child(_stratum_lbl)
-
-	# Bottom One-Handed Floating Pills: Hand Meter + Albero
+	# Bottom One-Handed Floating Pills matching Gemini mockup
 	var bot_bar := HBoxContainer.new()
 	bot_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot_bar.offset_left = 24
-	bot_bar.offset_right = -24
-	bot_bar.offset_top = -(_bot_pad + 126)
+	bot_bar.offset_left = 26
+	bot_bar.offset_right = -26
+	bot_bar.offset_top = -(_bot_pad + 132)
 	bot_bar.offset_bottom = -_bot_pad
-	bot_bar.add_theme_constant_override("separation", 14)
+	bot_bar.add_theme_constant_override("separation", 16)
 	root.add_child(bot_bar)
 
 	var hand_panel := PanelContainer.new()
 	hand_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hand_panel.add_theme_stylebox_override("panel", _pill("#261E18E6", 38, "#6A564488", 2, 10))
+	hand_panel.add_theme_stylebox_override("panel", _pill("#35261AE8", 44, "#D9A96C80", 2, 12))
 	bot_bar.add_child(hand_panel)
 
 	var hv := VBoxContainer.new()
-	hv.add_theme_constant_override("separation", 8)
+	hv.add_theme_constant_override("separation", 10)
 	hand_panel.add_child(hv)
 
 	var hr := HBoxContainer.new()
@@ -393,44 +431,44 @@ func _setup_ui() -> void:
 
 	_hand_tool_lbl = Label.new()
 	_hand_tool_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hand_tool_lbl.add_theme_font_size_override("font_size", 27)
+	_hand_tool_lbl.add_theme_font_size_override("font_size", 32)
 	_hand_tool_lbl.add_theme_color_override("font_color", Color(txt))
 	hr.add_child(_hand_tool_lbl)
 
 	_hand_count_lbl = Label.new()
-	_hand_count_lbl.add_theme_font_size_override("font_size", 25)
-	_hand_count_lbl.add_theme_color_override("font_color", Color("#E8C07A"))
+	_hand_count_lbl.add_theme_font_size_override("font_size", 30)
+	_hand_count_lbl.add_theme_color_override("font_color", Color("#F9D896"))
 	hr.add_child(_hand_count_lbl)
 
 	_hand_bar = ProgressBar.new()
 	_hand_bar.min_value = 0.0
 	_hand_bar.max_value = 1.0
 	_hand_bar.show_percentage = false
-	_hand_bar.custom_minimum_size = Vector2(0, 16)
+	_hand_bar.custom_minimum_size = Vector2(0, 20)
 	var hbg := StyleBoxFlat.new()
-	hbg.bg_color = Color("#140F0C")
-	hbg.set_corner_radius_all(8)
+	hbg.bg_color = Color("#1B120C")
+	hbg.set_corner_radius_all(10)
 	var hfg := StyleBoxFlat.new()
-	hfg.bg_color = Color("#F2B85E")
-	hfg.set_corner_radius_all(8)
+	hfg.bg_color = Color("#F5BC62")
+	hfg.set_corner_radius_all(10)
 	_hand_bar.add_theme_stylebox_override("background", hbg)
 	_hand_bar.add_theme_stylebox_override("fill", hfg)
 	hv.add_child(_hand_bar)
 
 	_tree_btn = Button.new()
 	_tree_btn.text = "     " + tr("HUD_BTN_TREE")
-	_tree_btn.custom_minimum_size = Vector2(252, 114)
-	_tree_btn.add_theme_font_size_override("font_size", 30)
-	_tree_btn.add_theme_stylebox_override("normal", _pill(prim, 38, "#FFD78E", 2, 10))
-	_tree_btn.add_theme_stylebox_override("pressed", _pill("#D9943A", 38, "#F5BE69", 2, 4))
+	_tree_btn.custom_minimum_size = Vector2(276, 122)
+	_tree_btn.add_theme_font_size_override("font_size", 34)
+	_tree_btn.add_theme_stylebox_override("normal", _pill(prim, 44, "#FFE0A3", 2, 12))
+	_tree_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 44, "#F5BE69", 2, 4))
 	_tree_btn.add_theme_color_override("font_color", Color(on_prim))
 	_tree_btn.pressed.connect(func():
-		_release_touch_and_launch()
+		_release_primary_touch()
 		_tree_overlay.open_tree()
 	)
 	var tree_ico := Control.new()
-	tree_ico.position = Vector2(26, 28)
-	tree_ico.size = Vector2(56, 56)
+	tree_ico.position = Vector2(28, 30)
+	tree_ico.size = Vector2(60, 60)
 	tree_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tree_ico.draw.connect(func(): _draw_tree_icon(tree_ico, Color(on_prim)))
 	_tree_btn.add_child(tree_ico)
@@ -440,31 +478,31 @@ func _setup_ui() -> void:
 	_tree_badge.visible = false
 	_tree_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tree_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_tree_badge.position = Vector2(204, -10)
-	_tree_badge.custom_minimum_size = Vector2(48, 48)
-	_tree_badge.add_theme_font_size_override("font_size", 24)
-	_tree_badge.add_theme_color_override("font_color", Color("#0C2623"))
-	_tree_badge.add_theme_stylebox_override("normal", _pill("#6EE7D4", 24, "#1A1410", 2))
+	_tree_badge.position = Vector2(224, -12)
+	_tree_badge.custom_minimum_size = Vector2(54, 54)
+	_tree_badge.add_theme_font_size_override("font_size", 26)
+	_tree_badge.add_theme_color_override("font_color", Color("#0B2623"))
+	_tree_badge.add_theme_stylebox_override("normal", _pill("#75ECD8", 27, "#1A1410", 2))
 	_tree_btn.add_child(_tree_badge)
 
-	# Collapsible Debug Panel (toggled from Settings)
+	# Collapsible Debug Panel (toggled in Settings)
 	_debug_panel = PanelContainer.new()
 	_debug_panel.visible = bool(_state.settings.get("debug", false))
-	_debug_panel.add_theme_stylebox_override("panel", _pill("#201A15DF", 20, "#4E3F33", 1))
-	_debug_panel.position = Vector2(24, _top_pad + 152)
+	_debug_panel.add_theme_stylebox_override("panel", _pill("#201812DF", 22, "#6E563B", 1))
+	_debug_panel.position = Vector2(26, _top_pad + 575)
 	root.add_child(_debug_panel)
 
 	var dbg_v := VBoxContainer.new()
 	_debug_panel.add_child(dbg_v)
 	_debug_label = Label.new()
-	_debug_label.add_theme_font_size_override("font_size", 21)
+	_debug_label.add_theme_font_size_override("font_size", 22)
 	_debug_label.add_theme_color_override("font_color", Color(txt))
 	dbg_v.add_child(_debug_label)
 
 	_budget_btn = Button.new()
 	_budget_btn.text = "Budget: 5K"
-	_budget_btn.add_theme_font_size_override("font_size", 21)
-	_budget_btn.add_theme_stylebox_override("normal", _pill("#362C24", 14))
+	_budget_btn.add_theme_font_size_override("font_size", 22)
+	_budget_btn.add_theme_stylebox_override("normal", _pill("#3A2D22", 14))
 	_budget_btn.add_theme_color_override("font_color", Color(txt))
 	_budget_btn.pressed.connect(func():
 		_budget_idx = (_budget_idx + 1) % _awake_budgets.size()
@@ -477,12 +515,12 @@ func _setup_ui() -> void:
 	# Updater Banner
 	_update_panel = PanelContainer.new()
 	_update_panel.visible = false
-	_update_panel.add_theme_stylebox_override("panel", _pill("#2A221BF5", 24, "#6E563B", 2, 8))
+	_update_panel.add_theme_stylebox_override("panel", _pill("#2C2017F5", 24, "#C79658", 2, 10))
 	_update_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_update_panel.offset_left = 24
-	_update_panel.offset_right = -24
-	_update_panel.offset_top = _top_pad + 148
-	_update_panel.offset_bottom = _top_pad + 244
+	_update_panel.offset_left = 26
+	_update_panel.offset_right = -26
+	_update_panel.offset_top = _top_pad + 160
+	_update_panel.offset_bottom = _top_pad + 260
 	root.add_child(_update_panel)
 
 	var uh := HBoxContainer.new()
@@ -492,14 +530,14 @@ func _setup_ui() -> void:
 	_update_label = Label.new()
 	_update_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_update_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_update_label.add_theme_font_size_override("font_size", 23)
+	_update_label.add_theme_font_size_override("font_size", 24)
 	_update_label.add_theme_color_override("font_color", Color(txt))
 	uh.add_child(_update_label)
 
 	_update_install_btn = Button.new()
 	_update_install_btn.visible = false
 	_update_install_btn.text = tr("UPD_BTN_INSTALL")
-	_update_install_btn.add_theme_font_size_override("font_size", 23)
+	_update_install_btn.add_theme_font_size_override("font_size", 24)
 	_update_install_btn.add_theme_stylebox_override("normal", _pill(prim, 18))
 	_update_install_btn.add_theme_color_override("font_color", Color(on_prim))
 	_update_install_btn.pressed.connect(func(): _updater.trigger_install())
@@ -508,12 +546,12 @@ func _setup_ui() -> void:
 	var uclose := Button.new()
 	uclose.text = "×"
 	uclose.add_theme_font_size_override("font_size", 28)
-	uclose.add_theme_stylebox_override("normal", _pill("#3A3028", 18))
+	uclose.add_theme_stylebox_override("normal", _pill("#3F3024", 18))
 	uclose.add_theme_color_override("font_color", Color(txt))
 	uclose.pressed.connect(func(): _update_panel.visible = false)
 	uh.add_child(uclose)
 
-	_build_settings_modal(root, "#241D18", "#342A23", prim, on_prim, txt)
+	_build_settings_modal(root, "#261D16", "#3A2C21", prim, on_prim, txt)
 
 	_tree_overlay = FondoTreeOverlay.new()
 	root.add_child(_tree_overlay)
@@ -523,53 +561,51 @@ func _setup_ui() -> void:
 
 func _draw_gear_icon(ctrl: Control) -> void:
 	var c := ctrl.size * 0.5
-	var col := Color("#F2E5D5")
-	ctrl.draw_arc(c, 10.0, 0.0, TAU, 16, col, 3.0, true)
-	ctrl.draw_arc(c, 19.0, 0.0, TAU, 20, col, 3.0, true)
+	var col := Color("#FCEAD2")
+	ctrl.draw_arc(c, 11.0, 0.0, TAU, 16, col, 3.2, true)
+	ctrl.draw_arc(c, 21.0, 0.0, TAU, 20, col, 3.2, true)
 	for i in range(8):
 		var a := float(i) * TAU / 8.0
 		var dir := Vector2(cos(a), sin(a))
-		ctrl.draw_line(c + dir * 19.0, c + dir * 25.0, col, 4.5, true)
+		ctrl.draw_line(c + dir * 21.0, c + dir * 27.0, col, 4.8, true)
 
 
 func _draw_sound_icon(ctrl: Control) -> void:
 	var c := ctrl.size * 0.5
 	var on := bool(_state.settings.get("audio", true))
-	var col := Color("#F2E5D5") if on else Color("#8E7D6F")
-	var heights := [12.0, 24.0, 34.0, 20.0, 12.0]
+	var col := Color("#FCEAD2") if on else Color("#9A8674")
+	var heights := [14.0, 26.0, 38.0, 22.0, 14.0]
 	for i in range(5):
-		var x := c.x + float(i - 2) * 10.0
+		var x := c.x + float(i - 2) * 10.5
 		var h: float = heights[i] * (0.5 if on else 0.16)
-		ctrl.draw_line(Vector2(x, c.y - h), Vector2(x, c.y + h), col, 4.0, true)
+		ctrl.draw_line(Vector2(x, c.y - h), Vector2(x, c.y + h), col, 4.2, true)
 	if not on:
-		ctrl.draw_line(c + Vector2(-20, -20), c + Vector2(20, 20), Color("#E07A68"), 3.5, true)
+		ctrl.draw_line(c + Vector2(-22, -22), c + Vector2(22, 22), Color("#E87E6B"), 4.0, true)
 
 
 func _draw_tree_icon(ctrl: Control, col: Color) -> void:
 	var c := ctrl.size * 0.5
-	ctrl.draw_line(c + Vector2(0, 16), c + Vector2(0, -14), col, 4.0, true)
-	ctrl.draw_line(c + Vector2(0, 4), c + Vector2(-13, -7), col, 3.5, true)
-	ctrl.draw_line(c + Vector2(0, -2), c + Vector2(13, -13), col, 3.5, true)
-	ctrl.draw_circle(c + Vector2(0, -16), 4.5, col)
-	ctrl.draw_circle(c + Vector2(-14, -9), 4.0, col)
-	ctrl.draw_circle(c + Vector2(14, -14), 4.0, col)
+	ctrl.draw_line(c + Vector2(0, 18), c + Vector2(0, -16), col, 4.4, true)
+	ctrl.draw_line(c + Vector2(0, 5), c + Vector2(-14, -8), col, 3.8, true)
+	ctrl.draw_line(c + Vector2(0, -2), c + Vector2(14, -14), col, 3.8, true)
+	ctrl.draw_circle(c + Vector2(0, -18), 4.8, col)
+	ctrl.draw_circle(c + Vector2(-15, -10), 4.2, col)
+	ctrl.draw_circle(c + Vector2(15, -15), 4.2, col)
 
 
 func _draw_depth_minimap() -> void:
 	var sz := _minimap_ctrl.size
-	var bar_w := 18.0
+	var bar_w := 22.0
 	var bx := sz.x - bar_w - 6.0
 	var rect := Rect2(bx, 0.0, bar_w, sz.y)
 
-	# Translucent obsidian capsule frame
 	var bg_st := StyleBoxFlat.new()
-	bg_st.bg_color = Color("#1A1410C8")
-	bg_st.border_color = Color("#7A645088")
+	bg_st.bg_color = Color("#241A12D0")
+	bg_st.border_color = Color("#C7965888")
 	bg_st.set_border_width_all(2)
-	bg_st.set_corner_radius_all(9)
+	bg_st.set_corner_radius_all(11)
 	_minimap_ctrl.draw_style_box(bg_st, rect)
 
-	# 5 divided geological strata bands matching layer1_economy.json
 	var bands := [
 		[0.00, 0.16, Color("#EED397")],
 		[0.16, 0.36, Color("#D99D52")],
@@ -577,24 +613,23 @@ func _draw_depth_minimap() -> void:
 		[0.56, 0.78, Color("#B9736B")],
 		[0.78, 1.00, Color("#6D4933")],
 	]
-	var inner_h := sz.y - 14.0
+	var inner_h := sz.y - 16.0
 	for b in bands:
-		var y0 := 7.0 + float(b[0]) * inner_h
-		var y1 := 7.0 + float(b[1]) * inner_h
-		_minimap_ctrl.draw_rect(Rect2(bx + 4.0, y0, bar_w - 8.0, maxf(2.0, y1 - y0 - 1.5)), Color(b[2], 0.80), true)
+		var y0 := 8.0 + float(b[0]) * inner_h
+		var y1 := 8.0 + float(b[1]) * inner_h
+		_minimap_ctrl.draw_rect(Rect2(bx + 4.0, y0, bar_w - 8.0, maxf(2.0, y1 - y0 - 1.5)), Color(b[2], 0.85), true)
 		if float(b[0]) > 0.0:
 			_minimap_ctrl.draw_line(Vector2(bx + 2.0, y0), Vector2(bx + bar_w - 2.0, y0), Color("#1A1410", 0.9), 2.0)
 
-	# Current camera viewport pill indicator
 	var vis_h := _get_visible_world_height()
-	var min_y := vis_h * 0.4
+	var min_y := _min_cam_y()
 	var max_y := maxf(min_y + 1.0, _world_height - vis_h * 0.4)
 	var frac := clampf((_cam_y - min_y) / (max_y - min_y), 0.0, 1.0)
-	var ind_h := maxf(34.0, inner_h * clampf(vis_h / maxf(1.0, _world_height), 0.04, 0.35))
-	var ind_y := 6.0 + frac * (inner_h - ind_h)
+	var ind_h := maxf(38.0, inner_h * clampf(vis_h / maxf(1.0, _world_height), 0.04, 0.32))
+	var ind_y := 8.0 + frac * (inner_h - ind_h)
 	var ind_st := StyleBoxFlat.new()
-	ind_st.bg_color = Color("#FFF4E0EE")
-	ind_st.set_corner_radius_all(7)
+	ind_st.bg_color = Color("#FFF7E8F2")
+	ind_st.set_corner_radius_all(8)
 	_minimap_ctrl.draw_style_box(ind_st, Rect2(bx + 2.0, ind_y, bar_w - 4.0, ind_h))
 
 
@@ -612,7 +647,7 @@ func _on_minimap_input(event: InputEvent) -> void:
 func _jump_cam_from_minimap(local_y: float) -> void:
 	var frac := clampf(local_y / maxf(1.0, _minimap_ctrl.size.y), 0.0, 1.0)
 	var vis_h := _get_visible_world_height()
-	var min_y := vis_h * 0.4
+	var min_y := _min_cam_y()
 	var max_y := maxf(min_y, _world_height - vis_h * 0.4)
 	_cam_y = lerpf(min_y, max_y, frac)
 	_clamp_camera()
@@ -621,7 +656,7 @@ func _jump_cam_from_minimap(local_y: float) -> void:
 func _build_settings_modal(root: Control, surf: String, cont: String, prim: String, on_prim: String, txt: String) -> void:
 	_settings_panel = PanelContainer.new()
 	_settings_panel.visible = false
-	_settings_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 32, "#59483B", 2, 16))
+	_settings_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 32, "#C7965888", 2, 16))
 	_settings_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_settings_panel.offset_left = -390
 	_settings_panel.offset_right = 390
@@ -638,15 +673,15 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 	var stitle := Label.new()
 	stitle.text = tr("SET_TITLE")
 	stitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stitle.add_theme_font_size_override("font_size", 32)
+	stitle.add_theme_font_size_override("font_size", 34)
 	stitle.add_theme_color_override("font_color", Color(txt))
 	sh.add_child(stitle)
 
 	var sclose := Button.new()
 	sclose.text = "×"
-	sclose.custom_minimum_size = Vector2(72, 72)
-	sclose.add_theme_font_size_override("font_size", 34)
-	sclose.add_theme_stylebox_override("normal", _pill(cont, 22))
+	sclose.custom_minimum_size = Vector2(76, 76)
+	sclose.add_theme_font_size_override("font_size", 36)
+	sclose.add_theme_stylebox_override("normal", _pill(cont, 24))
 	sclose.add_theme_color_override("font_color", Color(txt))
 	sclose.pressed.connect(func(): _settings_panel.visible = false)
 	sh.add_child(sclose)
@@ -696,7 +731,7 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 
 	_reset_confirm_panel = PanelContainer.new()
 	_reset_confirm_panel.visible = false
-	_reset_confirm_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 32, "#59483B", 2, 16))
+	_reset_confirm_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 32, "#C7965888", 2, 16))
 	_reset_confirm_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_reset_confirm_panel.offset_left = -360
 	_reset_confirm_panel.offset_right = 360
@@ -712,7 +747,7 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 	rlbl.text = tr("SET_RESET_CONFIRM")
 	rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rlbl.add_theme_font_size_override("font_size", 25)
+	rlbl.add_theme_font_size_override("font_size", 26)
 	rlbl.add_theme_color_override("font_color", Color(txt))
 	rv.add_child(rlbl)
 
@@ -741,8 +776,8 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 
 func _make_setting_btn(bg: String, fg: String) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, 78)
-	b.add_theme_font_size_override("font_size", 25)
+	b.custom_minimum_size = Vector2(0, 80)
+	b.add_theme_font_size_override("font_size", 26)
 	b.add_theme_stylebox_override("normal", _pill(bg, 22))
 	b.add_theme_stylebox_override("pressed", _pill(bg, 22))
 	b.add_theme_color_override("font_color", Color(fg))
@@ -789,6 +824,19 @@ func _on_upgrade_purchased(_node_id: String) -> void:
 	FondoSaveManager.save_atomic(_state)
 
 
+func _on_cycle_zoom() -> void:
+	_zoom_preset_idx = (_zoom_preset_idx + 1) % _zoom_presets.size()
+	_user_zoom = _zoom_presets[_zoom_preset_idx]
+	_update_camera_fit()
+
+
+func _get_base_zoom() -> float:
+	var vp := get_viewport_rect().size
+	if vp.x <= 0.0:
+		return 2.0
+	return vp.x / (_world_width + 44.0)
+
+
 func _get_visible_world_height() -> float:
 	var vp := get_viewport_rect().size
 	if _camera == null or _camera.zoom.y <= 0.001:
@@ -796,22 +844,39 @@ func _get_visible_world_height() -> float:
 	return vp.y / _camera.zoom.y
 
 
+func _get_visible_world_width() -> float:
+	var vp := get_viewport_rect().size
+	if _camera == null or _camera.zoom.x <= 0.001:
+		return 432.0
+	return vp.x / _camera.zoom.x
+
+
+func _min_cam_y() -> float:
+	return _sim.get_surface_y() + _get_visible_world_height() * 0.14
+
+
 func _update_camera_fit() -> void:
 	var vp := get_viewport_rect().size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
-	var z := vp.x / (_world_width + 36.0)
+	var z := _get_base_zoom() * _user_zoom
 	_camera.zoom = Vector2(z, z)
-	_camera.position.x = _world_width * 0.5
+	if _zoom_btn:
+		_zoom_btn.text = "%.0f×" % _user_zoom if absf(_user_zoom - roundf(_user_zoom)) < 0.15 else "%.1f×" % _user_zoom
 	_clamp_camera()
 
 
 func _clamp_camera() -> void:
+	var vis_w := _get_visible_world_width()
 	var vis_h := _get_visible_world_height()
-	var min_y := vis_h * 0.4
-	var max_y := maxf(min_y, _world_height - vis_h * 0.4)
+	if vis_w >= _world_width:
+		_cam_x = _world_width * 0.5
+	else:
+		_cam_x = clampf(_cam_x, vis_w * 0.5 - 10.0, _world_width - vis_w * 0.5 + 10.0)
+	var min_y := _min_cam_y()
+	var max_y := maxf(min_y, _world_height - vis_h * 0.42)
 	_cam_y = clampf(_cam_y, min_y, max_y)
-	_camera.position = Vector2(_world_width * 0.5, _cam_y)
+	_camera.position = Vector2(_cam_x, _cam_y)
 	if _minimap_ctrl:
 		_minimap_ctrl.queue_redraw()
 
@@ -820,68 +885,241 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 	return get_canvas_transform().affine_inverse() * screen_pos
 
 
-func _jar_screen_rect() -> Rect2:
+func _furnace_alcove_rect() -> Rect2:
 	var vp := get_viewport_rect().size
-	var w := minf(210.0, vp.x * 0.22)
-	var h := 162.0
-	return Rect2(vp.x * 0.5 - w * 0.5, _top_pad + 150.0, w, h)
+	var h := _top_pad + 470.0
+	return Rect2(0.0, 0.0, vp.x, h)
+
+
+func _furnace_mouth_pos() -> Vector2:
+	var r := _furnace_alcove_rect()
+	return Vector2(r.size.x * 0.5, _top_pad + 295.0)
+
+
+func _jar_rest_screen_pos() -> Vector2:
+	var vp := get_viewport_rect().size
+	# Rests cleanly on the sand right above the bottom bar on the left-center side
+	return Vector2(vp.x * 0.22, vp.y - _bot_pad - 290.0)
+
+
+func _jar_screen_rect_at(center: Vector2) -> Rect2:
+	# TRUE 210x398 aspect ratio (0.527) so glass_jar.png is NEVER squashed!
+	var w := 112.0
+	var h := 212.0
+	return Rect2(center - Vector2(w * 0.5, h * 0.5), Vector2(w, h))
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _tree_overlay.visible or _settings_panel.visible or _reset_confirm_panel.visible:
 		return
+	var st := _state.get_stats()
+
 	if event is InputEventScreenTouch:
 		var idx: int = event.index
 		if event.pressed:
 			_touches[idx] = event.position
 			if _touches.size() == 1:
+				# Check if user grabbed the physical Giara on the sand!
+				if bool(st["has_jar"]) and _jar_grains > 0:
+					var jpos := _jar_screen_pos if _jar_screen_pos.length() > 1.0 else _jar_rest_screen_pos()
+					var hit := _jar_screen_rect_at(jpos).grow(34.0)
+					if hit.has_point(event.position):
+						_dragging_jar = true
+						_jar_touch_idx = idx
+						_jar_screen_pos = event.position
+						FondoHaptics.tap_scoop()
+						return
+				# Otherwise start holding on the sand to scoop
 				_primary_touch = idx
 				_touch_screen = event.position
 				_touch_world = _screen_to_world(event.position)
-				# Hold on sand to gather (never instant click-to-launch on quick tap!)
 				_scoop_acc = 0.0
 			elif _touches.size() == 2:
-				_release_touch_and_launch()
-				_scroll_prev_y = _avg_touch_y()
+				_release_primary_touch()
+				_dragging_jar = false
+				_jar_touch_idx = -1
+				var pts: Array = _touches.values()
+				_pinch_prev_dist = maxf(10.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
+				_pinch_prev_mid = ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
 		else:
 			_touches.erase(idx)
-			if idx == _primary_touch:
-				_release_touch_and_launch()
+			if idx == _jar_touch_idx:
+				_release_dragged_jar()
+			elif idx == _primary_touch:
+				_release_primary_touch()
 
 	elif event is InputEventScreenDrag:
 		var idx: int = event.index
 		_touches[idx] = event.position
 		if _touches.size() >= 2:
-			var cur_y := _avg_touch_y()
-			var dy := (cur_y - _scroll_prev_y) / _camera.zoom.y
-			_scroll_prev_y = cur_y
-			_cam_y -= dy
+			# Smooth two-finger pinch-to-zoom + pan!
+			var pts: Array = _touches.values()
+			var p0: Vector2 = pts[0]
+			var p1: Vector2 = pts[1]
+			var dist := maxf(10.0, p0.distance_to(p1))
+			var mid := (p0 + p1) * 0.5
+			if _pinch_prev_dist > 1.0:
+				var factor := dist / _pinch_prev_dist
+				_user_zoom = clampf(_user_zoom * factor, 1.0, 4.5)
+				_update_camera_fit()
+			var dmid := mid - _pinch_prev_mid
+			_cam_x -= dmid.x / _camera.zoom.x
+			_cam_y -= dmid.y / _camera.zoom.y
 			_clamp_camera()
+			_pinch_prev_dist = dist
+			_pinch_prev_mid = mid
+		elif _dragging_jar and idx == _jar_touch_idx:
+			_jar_screen_pos = event.position
 		elif idx == _primary_touch:
 			_touch_screen = event.position
 			_touch_world = _screen_to_world(event.position)
 
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_cam_y -= 90.0
-			_clamp_camera()
+			_user_zoom = clampf(_user_zoom * 1.15, 1.0, 4.5)
+			_update_camera_fit()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_cam_y += 90.0
-			_clamp_camera()
+			_user_zoom = clampf(_user_zoom * 0.87, 1.0, 4.5)
+			_update_camera_fit()
 
 
-func _release_touch_and_launch() -> void:
+func _release_primary_touch() -> void:
 	_primary_touch = -1
 	_scoop_acc = 0.0
 	if _hand_grains > 0:
-		_launch_hand()
+		var st := _state.get_stats()
+		if bool(st["has_jar"]):
+			_deposit_hand_into_jar(st)
+		else:
+			_smelt_hand_in_furnace(st)
 
 
-func _avg_touch_y() -> float:
-	var sum := 0.0
-	for p in _touches.values():
-		sum += p.y
-	return sum / maxf(1.0, float(_touches.size()))
+func _release_dragged_jar() -> void:
+	_dragging_jar = false
+	_jar_touch_idx = -1
+	var mouth := _furnace_mouth_pos()
+	# If dragged up near the glowing Fornace, empty the entire Giara into the fire!
+	if _jar_screen_pos.y < _top_pad + 540.0 or _jar_screen_pos.distance_to(mouth) < 280.0:
+		_empty_jar_into_furnace()
+
+
+func _deposit_hand_into_jar(st: Dictionary) -> void:
+	var jcap := int(st["jar_cap"])
+	var space := maxi(0, jcap - _jar_grains)
+	var put := mini(_hand_grains, space)
+	if put > 0:
+		var ratio := float(put) / float(maxi(1, _hand_grains))
+		var golds_put := mini(_hand_golds, int(round(float(_hand_golds) * ratio)))
+		_jar_grains += put
+		_jar_golds += golds_put
+		_jar_value_sum += _hand_value_sum * ratio
+		var jpos := _jar_screen_pos if _jar_screen_pos.length() > 1.0 else _jar_rest_screen_pos()
+		var origin := _touch_screen if _touch_screen.length() > 1.0 else jpos + Vector2(0, 80)
+		for i in range(mini(put, 16)):
+			_flying.append({
+				"start": origin + Vector2(_rng.randf_range(-14, 14), _rng.randf_range(-14, 14)),
+				"target": jpos + Vector2(_rng.randf_range(-20, 20), -40),
+				"t": -float(i) * 0.012,
+				"dur": 0.32,
+				"gold": i < golds_put,
+			})
+		_audio.play_pour(put)
+		FondoHaptics.tap_launch()
+	_hand_grains = 0
+	_hand_golds = 0
+	_hand_value_sum = 0.0
+
+
+func _smelt_hand_in_furnace(st: Dictionary) -> void:
+	var n := _hand_grains
+	var golds := _hand_golds
+	var vsum := _hand_value_sum
+	_hand_grains = 0
+	_hand_golds = 0
+	_hand_value_sum = 0.0
+	var origin := _touch_screen if _touch_screen.length() > 1.0 else Vector2(get_viewport_rect().size.x * 0.5, get_viewport_rect().size.y * 0.65)
+	_deliver_to_furnace(n, golds, vsum, origin, st, n >= int(st["cap"]) and int(st["cap"]) > 1)
+
+
+func _empty_jar_into_furnace() -> void:
+	if _jar_grains <= 0:
+		return
+	var st := _state.get_stats()
+	var n := _jar_grains
+	var golds := _jar_golds
+	var vsum := _jar_value_sum
+	_jar_grains = 0
+	_jar_golds = 0
+	_jar_value_sum = 0.0
+	_deliver_to_furnace(n, golds, vsum, _jar_screen_pos, st, n >= int(st["jar_cap"]))
+
+
+func _deliver_to_furnace(n: int, golds: int, vsum: float, origin: Vector2, st: Dictionary, is_full_batch: bool) -> void:
+	if n <= 0:
+		return
+	if is_full_batch and _combo_timer > 0.0:
+		_combo = mini(3, _combo + 1)
+	else:
+		_combo = 0
+	_combo_timer = 3.2
+
+	var mult := 1.0 + float(st["serie_bonus"]) * float(_combo) / 3.0
+	var avg_val_mult := (vsum / float(maxi(1, n))) if vsum > 0.0 else 1.0
+	var money := (float(n - golds) + float(golds) * float(st["gold_x"])) * float(st["value"]) * avg_val_mult * mult
+	_pay_grains(n, money)
+
+	var mouth := _furnace_mouth_pos()
+	var dur := float(st["flight"])
+	if not bool(_state.settings.get("reduced_motion", false)):
+		for i in range(mini(n, 30)):
+			_flying.append({
+				"start": origin + Vector2(_rng.randf_range(-20, 20), _rng.randf_range(-20, 20)),
+				"target": mouth + Vector2(_rng.randf_range(-36, 36), _rng.randf_range(-16, 16)),
+				"t": -float(i) * 0.012,
+				"dur": dur,
+				"gold": i < golds,
+			})
+		for _e in range(mini(24, 6 + n)):
+			_embers.append({
+				"pos": mouth + Vector2(_rng.randf_range(-35, 35), _rng.randf_range(-10, 14)),
+				"vel": Vector2(_rng.randf_range(-90, 90), _rng.randf_range(-180, -60)),
+				"t": 0.0,
+				"dur": _rng.randf_range(0.45, 0.95),
+				"col": Color("#FFE082") if _rng.randf() > 0.4 else Color("#FF8A3D"),
+			})
+
+	_spawn_float(mouth + Vector2(68, -10), "+%s €" % _fmt_money(money), Color("#FFE082") if golds > 0 else Color("#FFF4E0"))
+	if _combo > 0:
+		_spawn_float(mouth + Vector2(-180, -10), tr("HUD_SERIES") % _combo, Color("#75ECD8"))
+
+	_launch_cool = dur * 0.30
+	_furnace_flare = 1.0
+	_audio.play_pour(n)
+	if golds > 0 or n >= 20:
+		_audio.play_chime(true)
+		FondoHaptics.tap_gold_or_buy()
+	else:
+		FondoHaptics.tap_launch()
+
+
+func _pay_grains(n: int, money: float) -> void:
+	var actual := mini(n, maxi(0, _state.total_grains - _state.sold))
+	if actual <= 0:
+		return
+	_state.sold += actual
+	_state.coins += money
+
+
+func _spawn_float(pos: Vector2, txt: String, col: Color) -> void:
+	if _floats.size() > 24:
+		_floats.pop_front()
+	_floats.append({"pos": pos, "txt": txt, "t": 0.0, "col": col})
+
+
+func _fmt_money(m: float) -> String:
+	if m < 10.0 and absf(m - roundf(m)) > 0.01:
+		return ("%.2f" % m).replace(".", ",")
+	return FondoGameState.format_int(int(round(m)))
 
 
 func _update_gravity() -> void:
@@ -910,76 +1148,6 @@ func _update_gravity() -> void:
 			target = Vector2(0.0, -_gravity_mag)
 	_smooth_gravity = _smooth_gravity.lerp(target, 0.22)
 	_sim.set_gravity(_smooth_gravity)
-
-
-func _launch_hand() -> void:
-	if _hand_grains <= 0:
-		return
-	var st := _state.get_stats()
-	var n := _hand_grains
-	var golds := _hand_golds
-	if n >= int(st["cap"]) and int(st["cap"]) > 1 and _combo_timer > 0.0:
-		_combo = mini(3, _combo + 1)
-	else:
-		_combo = 0
-	_combo_timer = 2.6
-
-	var mult := 1.0 + float(st["serie_bonus"]) * float(_combo) / 3.0
-	var avg_val_mult := (_hand_value_sum / float(maxi(1, n))) if _hand_value_sum > 0.0 else 1.0
-	var money := (float(n - golds) + float(golds) * float(st["gold_x"])) * float(st["value"]) * avg_val_mult * mult
-	_pay_grains(n, money, golds > 0)
-
-	var jar := _jar_screen_rect()
-	var origin := _touch_screen if _touch_screen.length() > 1.0 else Vector2(get_viewport_rect().size.x * 0.5, get_viewport_rect().size.y * 0.65)
-	var show := mini(n, 28)
-	var dur := float(st["flight"])
-	if not bool(_state.settings.get("reduced_motion", false)):
-		for i in range(show):
-			_flying.append({
-				"start": origin + Vector2(_rng.randf_range(-18, 18), _rng.randf_range(-18, 18)),
-				"target": Vector2(jar.position.x + jar.size.x * _rng.randf_range(0.28, 0.72), jar.position.y + jar.size.y * 0.70),
-				"t": -float(i) * 0.012,
-				"dur": dur,
-				"gold": i < golds,
-			})
-	_spawn_float(jar.position + Vector2(jar.size.x + 14, jar.size.y * 0.52), "+%s €" % _fmt_money(money), Color("#FFD56B") if golds > 0 else Color("#F7EFE6"))
-	if _combo > 0:
-		_spawn_float(jar.position + Vector2(-120, jar.size.y * 0.52), tr("HUD_SERIES") % _combo, Color("#6CC4DA"))
-
-	_hand_grains = 0
-	_hand_golds = 0
-	_hand_value_sum = 0.0
-	_launch_cool = dur * 0.35
-	_jar_bounce = 1.0
-	_audio.play_pour(n)
-	if golds > 0:
-		_audio.play_chime(true)
-		FondoHaptics.tap_gold_or_buy()
-	else:
-		FondoHaptics.tap_launch()
-
-
-func _pay_grains(n: int, money: float, is_gold: bool = false) -> void:
-	var actual := mini(n, maxi(0, _state.total_grains - _state.sold))
-	if actual <= 0:
-		return
-	_state.sold += actual
-	_state.coins += money
-	_jar_fill = fmod(_jar_fill + float(actual) / maxf(25.0, float(_state.get_stats()["cap"]) * 3.0), 1.0)
-	if is_gold:
-		_jar_bounce = 1.0
-
-
-func _spawn_float(pos: Vector2, txt: String, col: Color) -> void:
-	if _floats.size() > 24:
-		_floats.pop_front()
-	_floats.append({"pos": pos, "txt": txt, "t": 0.0, "col": col})
-
-
-func _fmt_money(m: float) -> String:
-	if m < 10.0 and absf(m - roundf(m)) > 0.01:
-		return ("%.2f" % m).replace(".", ",")
-	return FondoGameState.format_int(int(round(m)))
 
 
 func _step_helpers(delta: float, st: Dictionary) -> void:
@@ -1051,6 +1219,7 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 func _process(delta: float) -> void:
 	var dt := minf(delta, 1.0 / 30.0)
 	_state.play_time += dt
+	_fire_phase += dt * 5.2
 	_update_gravity()
 
 	var st := _state.get_stats()
@@ -1059,8 +1228,15 @@ func _process(delta: float) -> void:
 	if _combo_timer > 0.0:
 		_combo_timer = maxf(0.0, _combo_timer - dt)
 
-	# Hold-on-sand scooping with depth-based stratum hardness & value bonus
-	if _primary_touch >= 0 and _launch_cool <= 0.0 and not _tree_overlay.visible:
+	# Smoothly spring Giara back to resting spot on the sand when not dragged
+	var rest_p := _jar_rest_screen_pos()
+	if _jar_screen_pos.length() < 1.0:
+		_jar_screen_pos = rest_p
+	elif not _dragging_jar:
+		_jar_screen_pos = _jar_screen_pos.lerp(rest_p, minf(1.0, dt * 10.0))
+
+	# Hold-on-sand scooping with depth hardness & stratum value bonus
+	if _primary_touch >= 0 and _launch_cool <= 0.0 and not _tree_overlay.visible and not _dragging_jar:
 		var cap := int(st["cap"])
 		if _hand_grains < cap:
 			var surf := _sim.get_surface_y()
@@ -1086,7 +1262,10 @@ func _process(delta: float) -> void:
 				else:
 					_scoop_acc = minf(_scoop_acc, 0.35)
 		if _hand_grains >= cap and bool(st["auto_throw"]):
-			_launch_hand()
+			if bool(st["has_jar"]):
+				_deposit_hand_into_jar(st)
+			else:
+				_smelt_hand_in_furnace(st)
 
 	_step_helpers(dt, st)
 
@@ -1106,20 +1285,26 @@ func _process(delta: float) -> void:
 	_shown_coins = lerpf(_shown_coins, _state.coins, minf(1.0, dt * 12.0))
 	if absf(_shown_coins - _state.coins) < 0.5:
 		_shown_coins = _state.coins
-	_jar_bounce = maxf(0.0, _jar_bounce - dt * 4.5)
+	_furnace_flare = maxf(0.0, _furnace_flare - dt * 2.8)
 
 	for i in range(_flying.size() - 1, -1, -1):
 		var f: Dictionary = _flying[i]
 		f["t"] = float(f["t"]) + dt
 		if float(f["t"]) >= float(f["dur"]):
 			_flying.remove_at(i)
+	for i in range(_embers.size() - 1, -1, -1):
+		var e: Dictionary = _embers[i]
+		e["t"] = float(e["t"]) + dt
+		e["pos"] = (e["pos"] as Vector2) + (e["vel"] as Vector2) * dt
+		if float(e["t"]) >= float(e["dur"]):
+			_embers.remove_at(i)
 	for i in range(_floats.size() - 1, -1, -1):
 		var fl: Dictionary = _floats[i]
 		fl["t"] = float(fl["t"]) + dt
 		if float(fl["t"]) >= 1.1:
 			_floats.remove_at(i)
 
-	_jar_overlay.queue_redraw()
+	_stage_overlay.queue_redraw()
 	if _helpers_node:
 		_helpers_node.queue_redraw()
 	queue_redraw()
@@ -1146,7 +1331,6 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	_hand_count_lbl.text = tr("HUD_HAND") % [_hand_grains, cap]
 	_hand_bar.value = float(_hand_grains) / float(maxi(1, cap))
 
-	# Current geological stratum pill
 	var surf := _sim.get_surface_y()
 	var cam_depth := clampf((_cam_y - surf) / maxf(1.0, _world_height - surf), 0.0, 1.0)
 	var cur_s := _state.get_stratum_at(cam_depth)
@@ -1161,17 +1345,20 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	if rem <= 0:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_LAYER_DONE")
-	elif _state.sold < 5:
+	elif bool(st["has_jar"]) and _jar_grains > 0 and _state.sold < 250:
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("HUD_HINT_JAR")
+	elif _state.sold < 8:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_HINT_START")
-	elif _state.sold < 40:
+	elif _state.sold < 30:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_HINT_SCROLL")
 	else:
 		_hint_lbl.visible = false
 
 	if _debug_panel.visible:
-		var build_num := int(_cfg.get("app", {}).get("build_number", 4))
+		var build_num := int(_cfg.get("app", {}).get("build_number", 5))
 		_debug_label.text = "\n".join(PackedStringArray([
 			tr("DBG_FPS") % Engine.get_frames_per_second(),
 			tr("DBG_GRAINS") % [FondoGameState.format_int(int(sim_stats.get("remaining", 0))), FondoGameState.format_int(int(sim_stats.get("visible", 0))), str(int(sim_stats.get("awake", 0)))],
@@ -1183,29 +1370,28 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 
 
 func _draw() -> void:
-	var shaft_col := Color("#1C1510")
-	var wall_col := Color("#35271C")
-	var strata_col := Color("#463425")
-	var rim_col := Color("#6E543E")
+	# Warm deep sandstone shaft background behind grains
+	draw_rect(Rect2(0.0, 0.0, _world_width, _world_height), Color("#261B13"), true)
 
-	draw_rect(Rect2(0.0, 0.0, _world_width, _world_height), shaft_col, true)
-	draw_rect(Rect2(-240.0, -240.0, 240.0, _world_height + 480.0), wall_col, true)
-	draw_rect(Rect2(_world_width, -240.0, 240.0, _world_height + 480.0), wall_col, true)
-	draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 480.0), wall_col, true)
+	# Stratified 2.5D sandstone canyon side walls (tiled artwork!)
+	if _wall_tex != null:
+		var tile_w := 180.0
+		var tile_h := 240.0
+		var y := -300.0
+		while y < _world_height + 300.0:
+			draw_texture_rect(_wall_tex, Rect2(-tile_w, y, tile_w, tile_h), false)
+			draw_texture_rect(_wall_tex, Rect2(_world_width, y, tile_w, tile_h), false)
+			y += tile_h
+	else:
+		draw_rect(Rect2(-240.0, -240.0, 240.0, _world_height + 480.0), Color("#4A3524"), true)
+		draw_rect(Rect2(_world_width, -240.0, 240.0, _world_height + 480.0), Color("#4A3524"), true)
 
-	var sy := 0.0
-	while sy < _world_height:
-		draw_rect(Rect2(-240.0, sy, 238.0, 42.0), strata_col, true)
-		draw_rect(Rect2(_world_width + 2.0, sy + 24.0, 238.0, 42.0), strata_col, true)
-		sy += 155.0
-
-	draw_line(Vector2(0.0, 0.0), Vector2(0.0, _world_height), rim_col, 3.5)
-	draw_line(Vector2(_world_width, 0.0), Vector2(_world_width, _world_height), rim_col, 3.5)
-	draw_line(Vector2(0.0, _world_height), Vector2(_world_width, _world_height), rim_col, 4.0)
+	draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 480.0), Color("#2B1D13"), true)
+	draw_line(Vector2(0.0, 0.0), Vector2(0.0, _world_height), Color("#1A110B", 0.75), 4.0)
+	draw_line(Vector2(_world_width, 0.0), Vector2(_world_width, _world_height), Color("#1A110B", 0.75), 4.0)
 
 
 func _draw_helpers_on_top() -> void:
-	# Drawn at z_index=10 so ants and moles are ALWAYS visible on top of the sand!
 	for ant in _ants:
 		var ap := Vector2(float(ant["x"]), _sim.get_surface_y() + 2.0)
 		_helpers_node.draw_circle(ap, 3.6, Color("#24150E"))
@@ -1216,78 +1402,114 @@ func _draw_helpers_on_top() -> void:
 		_helpers_node.draw_circle(mp + Vector2(3.8 if float(m["vx"]) >= 0 else -3.8, -1.0), 3.2, Color("#E3A394"))
 
 
-func _draw_jar_and_vfx() -> void:
-	var jar := _jar_screen_rect()
-	var sc := 1.0 + _jar_bounce * 0.07
-	var c := jar.get_center()
-	var r := Rect2(c - jar.size * 0.5 * sc, jar.size * sc)
+func _draw_stage_overlay() -> void:
+	var st := _state.get_stats()
 
-	# Soft ambient shadow beneath jar
-	var shad := StyleBoxFlat.new()
-	shad.bg_color = Color(0.0, 0.0, 0.0, 0.34)
-	shad.set_corner_radius_all(36)
-	_jar_overlay.draw_style_box(shad, Rect2(r.position + Vector2(18, r.size.y - 18), Vector2(r.size.x - 36, 26)))
-
-	# Warm accumulated sand mound rising INSIDE the glass jar
-	var body_top := r.position.y + r.size.y * 0.34
-	var body_bot := r.position.y + r.size.y * 0.90
-	var fill_h := (body_bot - body_top) * clampf(0.18 + _jar_fill * 0.72, 0.18, 0.90)
-	var sand_st := StyleBoxFlat.new()
-	sand_st.bg_color = Color("#DFAA60", 0.92)
-	sand_st.corner_radius_bottom_left = 30
-	sand_st.corner_radius_bottom_right = 30
-	sand_st.corner_radius_top_left = 22
-	sand_st.corner_radius_top_right = 12
-	_jar_overlay.draw_style_box(sand_st, Rect2(r.position.x + r.size.x * 0.15, body_bot - fill_h, r.size.x * 0.70, fill_h))
-
-	# Realistic Apothecary Glass Jar + Cork Sprite on top of the sand mound!
-	if _jar_tex != null:
-		_jar_overlay.draw_texture_rect(_jar_tex, r, false)
+	# 1. FIXED TOP FORNACE ALCOVE (warm sunlit sandstone cavern + glowing furnace!)
+	var alcove := _furnace_alcove_rect()
+	if _furnace_tex != null:
+		_stage_overlay.draw_texture_rect(_furnace_tex, alcove, false)
 	else:
-		var fallback := StyleBoxFlat.new()
-		fallback.bg_color = Color(1.0, 1.0, 1.0, 0.16)
-		fallback.border_color = Color("#FFF4E088")
-		fallback.set_border_width_all(3)
-		fallback.set_corner_radius_all(36)
-		_jar_overlay.draw_style_box(fallback, r)
+		_stage_overlay.draw_rect(alcove, Color("#4E3927"), true)
 
-	# ON-TOP Tactile Gathering Ring + Radial Hold Fill + Live +N Counter at finger!
-	if _primary_touch >= 0 and not _tree_overlay.visible:
-		var st := _state.get_stats()
-		var screen_r := maxf(38.0, float(st["scoop_radius"]) * _camera.zoom.x)
-		# Soft warm halo
-		_jar_overlay.draw_circle(_touch_screen, screen_r, Color("#F5B85C", 0.10))
-		_jar_overlay.draw_arc(_touch_screen, screen_r, 0.0, TAU, 36, Color("#F5B85C", 0.45), 4.0, true)
+	# Animated molten fire glow inside the Fornace mouth
+	var mouth := _furnace_mouth_pos()
+	var pulse := 0.5 + 0.5 * sin(_fire_phase)
+	var glow_r := 78.0 + pulse * 14.0 + _furnace_flare * 52.0
+	_stage_overlay.draw_circle(mouth, glow_r, Color("#FF9436", 0.16 + _furnace_flare * 0.25))
+	_stage_overlay.draw_circle(mouth, glow_r * 0.55, Color("#FFD466", 0.20 + _furnace_flare * 0.30))
+
+	# Highlight drop target when player is dragging the Giara upward
+	if _dragging_jar:
+		_stage_overlay.draw_arc(mouth, 118.0 + pulse * 10.0, 0.0, TAU, 36, Color("#FFE082", 0.85), 5.0, true)
+		var drop_txt := tr("HUD_FURNACE_DROP")
+		var dsz := _ui_font.get_string_size(drop_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 28)
+		_stage_overlay.draw_string(_ui_font, mouth + Vector2(-dsz.x * 0.5, 94.0), drop_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#FFE49E"))
+
+	# 2. UNLOCKABLE PHYSICAL GIARA SITTING ON THE SAND (true aspect ratio, draggable up to Fornace!)
+	if bool(st["has_jar"]):
+		var jpos := _jar_screen_pos if _jar_screen_pos.length() > 1.0 else _jar_rest_screen_pos()
+		var jr := _jar_screen_rect_at(jpos)
+		var jcap := maxi(1, int(st["jar_cap"]))
+		var jfill := clampf(float(_jar_grains) / float(jcap), 0.0, 1.0)
+
+		# Soft contact shadow under jar on the sand
+		if not _dragging_jar:
+			var sh := StyleBoxFlat.new()
+			sh.bg_color = Color(0.0, 0.0, 0.0, 0.35)
+			sh.set_corner_radius_all(24)
+			_stage_overlay.draw_style_box(sh, Rect2(jr.position + Vector2(10, jr.size.y - 16), Vector2(jr.size.x - 20, 22)))
+
+		# Rising golden sand inside the tall glass jar
+		if jfill > 0.01:
+			var btop := jr.position.y + jr.size.y * 0.35
+			var bbot := jr.position.y + jr.size.y * 0.90
+			var fh := (bbot - btop) * clampf(jfill, 0.08, 0.96)
+			var snd := StyleBoxFlat.new()
+			snd.bg_color = Color("#E5AF5E", 0.92)
+			snd.corner_radius_bottom_left = 20
+			snd.corner_radius_bottom_right = 20
+			snd.corner_radius_top_left = 10
+			snd.corner_radius_top_right = 6
+			_stage_overlay.draw_style_box(snd, Rect2(jr.position.x + jr.size.x * 0.14, bbot - fh, jr.size.x * 0.72, fh))
+
+		if _jar_tex != null:
+			_stage_overlay.draw_texture_rect(_jar_tex, jr, false)
+
+		# Bold capacity badge below the Giara (glows amber when ready to drag to Fornace!)
+		var jtxt := "%d / %d" % [_jar_grains, jcap]
+		var jsz := _ui_font.get_string_size(jtxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 24)
+		var jbp := Vector2(jpos.x, jr.position.y + jr.size.y + 18.0)
+		var jp := StyleBoxFlat.new()
+		jp.bg_color = Color("#F4B254") if _jar_grains >= jcap else Color("#2C2017E8")
+		jp.border_color = Color("#FFE0A3") if _jar_grains > 0 else Color("#7A5E42")
+		jp.set_border_width_all(2)
+		jp.set_corner_radius_all(16)
+		_stage_overlay.draw_style_box(jp, Rect2(jbp - Vector2(jsz.x * 0.5 + 14, 18), Vector2(jsz.x + 28, 36)))
+		var jfg := Color("#261505") if _jar_grains >= jcap else Color("#FFF4E0")
+		_stage_overlay.draw_string(_ui_font, jbp + Vector2(-jsz.x * 0.5, 8), jtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, jfg)
+
+	# 3. ON-TOP TACTILE GATHERING RING + RADIAL PROGRESS + LIVE +N COUNTER
+	if _primary_touch >= 0 and not _tree_overlay.visible and not _dragging_jar:
+		var screen_r := maxf(46.0, float(st["scoop_radius"]) * _camera.zoom.x)
+		_stage_overlay.draw_circle(_touch_screen, screen_r, Color("#F5B85C", 0.12))
+		_stage_overlay.draw_arc(_touch_screen, screen_r, 0.0, TAU, 36, Color("#F5B85C", 0.52), 4.5, true)
 		var fill_frac := clampf(_scoop_acc, 0.0, 1.0)
 		if fill_frac > 0.01:
-			_jar_overlay.draw_arc(_touch_screen, screen_r, -PI * 0.5, -PI * 0.5 + TAU * fill_frac, 36, Color("#FFE094", 0.96), 7.0, true)
+			_stage_overlay.draw_arc(_touch_screen, screen_r, -PI * 0.5, -PI * 0.5 + TAU * fill_frac, 36, Color("#FFE49E", 0.98), 8.0, true)
 		if _hand_grains > 0:
 			var badge_txt := "+%d" % _hand_grains
-			var bsz := _ui_font.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 28)
-			var bp := _touch_screen + Vector2(0.0, -screen_r - 22.0)
+			var bsz := _ui_font.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 30)
+			var bp := _touch_screen + Vector2(0.0, -screen_r - 28.0)
 			var pill_st := StyleBoxFlat.new()
-			pill_st.bg_color = Color("#241B14E8")
+			pill_st.bg_color = Color("#2C2017EE")
 			pill_st.border_color = Color("#F5B85C")
 			pill_st.set_border_width_all(2)
-			pill_st.set_corner_radius_all(16)
-			_jar_overlay.draw_style_box(pill_st, Rect2(bp - Vector2(bsz.x * 0.5 + 14.0, 22.0), Vector2(bsz.x + 28.0, 38.0)))
-			_jar_overlay.draw_string(_ui_font, bp + Vector2(-bsz.x * 0.5, 6.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#FFE094"))
+			pill_st.set_corner_radius_all(18)
+			_stage_overlay.draw_style_box(pill_st, Rect2(bp - Vector2(bsz.x * 0.5 + 16.0, 24.0), Vector2(bsz.x + 32.0, 42.0)))
+			_stage_overlay.draw_string(_ui_font, bp + Vector2(-bsz.x * 0.5, 8.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("#FFE49E"))
 
-	# Flying sand & gold grains
+	# 4. Flying grains & molten Fornace embers
 	for f in _flying:
 		var t := float(f["t"]) / maxf(0.05, float(f["dur"]))
 		if t < 0.0 or t > 1.0:
 			continue
 		var s: Vector2 = f["start"]
 		var e: Vector2 = f["target"]
-		var p := s.lerp(e, t) + Vector2(0.0, -sin(t * PI) * 120.0)
-		var col := Color("#FFD56B") if bool(f["gold"]) else Color("#E8B76A")
-		_jar_overlay.draw_circle(p, 8.0 if bool(f["gold"]) else 5.5, col)
+		var p := s.lerp(e, t) + Vector2(0.0, -sin(t * PI) * 110.0)
+		var col := Color("#FFE082") if bool(f["gold"]) else Color("#EEBE70")
+		_stage_overlay.draw_circle(p, 8.5 if bool(f["gold"]) else 5.5, col)
 
-	# Floating +€ and combo popups using Fredoka font
+	for em in _embers:
+		var a := clampf(1.0 - float(em["t"]) / maxf(0.05, float(em["dur"])), 0.0, 1.0)
+		var col: Color = em["col"]
+		col.a = a
+		_stage_overlay.draw_circle(em["pos"] as Vector2, 4.5 * a + 1.5, col)
+
+	# 5. Floating +€ and combo text
 	for fl in _floats:
 		var alpha := clampf(1.0 - float(fl["t"]) / 1.1, 0.0, 1.0)
 		var pos: Vector2 = fl["pos"] + Vector2(0.0, -float(fl["t"]) * 65.0)
 		var col: Color = fl["col"]
 		col.a = alpha
-		_jar_overlay.draw_string(_ui_font, pos, str(fl["txt"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, col)
+		_stage_overlay.draw_string(_ui_font, pos, str(fl["txt"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, col)

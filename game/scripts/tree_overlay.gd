@@ -362,6 +362,10 @@ func _draw_vector_icon(c: Vector2, r: float, icon: String, col: Color, unlocked:
 			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.45, -r * 0.05), Vector2(r * 0.9, r * 0.72)), col, false, w)
 			for fx in [-0.32, -0.1, 0.12, 0.34]:
 				_canvas_ctrl.draw_line(c + Vector2(r * fx, -r * 0.05), c + Vector2(r * fx, -r * 0.72), col, w, true)
+		"jar":
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.34, -r * 0.72), Vector2(r * 0.68, r * 0.24)), col, false, w)
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.50, -r * 0.42), Vector2(r * 1.0, r * 1.12)), col, false, w)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.46, r * 0.25), c + Vector2(r * 0.46, r * 0.25), col, w, true)
 		"grain":
 			_canvas_ctrl.draw_circle(c + Vector2(-r * 0.35, r * 0.25), r * 0.25, col)
 			_canvas_ctrl.draw_circle(c + Vector2(r * 0.38, r * 0.18), r * 0.22, col)

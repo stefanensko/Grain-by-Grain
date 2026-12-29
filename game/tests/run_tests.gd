@@ -10,11 +10,11 @@ func _init() -> void:
 		failures += 1
 	else:
 		var cfg = JSON.parse_string(f.get_as_text())
-		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 4:
+		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 5:
 			printerr("FAIL: sandbox_config.json mismatch")
 			failures += 1
 		else:
-			print("PASS: sandbox_config.json valid (build=4, default_grains=1000000)")
+			print("PASS: sandbox_config.json valid (build=5, default_grains=1000000)")
 
 	# 2. Verify Italian localization
 	TranslationServer.set_locale("it")
@@ -29,8 +29,8 @@ func _init() -> void:
 
 	# 3. Verify GameState & Economy + Purchase
 	var gs := FondoGameState.new()
-	if gs.nodes.size() != 26 or gs.tools.size() != 6:
-		printerr("FAIL: expected 26 nodes & 6 tools, got %d & %d" % [gs.nodes.size(), gs.tools.size()])
+	if gs.nodes.size() != 27 or gs.tools.size() != 6:
+		printerr("FAIL: expected 27 nodes & 6 tools, got %d & %d" % [gs.nodes.size(), gs.tools.size()])
 		failures += 1
 	else:
 		gs.coins = 50.0
@@ -40,7 +40,7 @@ func _init() -> void:
 			printerr("FAIL: buying 'grani' did not raise cap to 2")
 			failures += 1
 		else:
-			print("PASS: FondoGameState economy & upgrade purchase (26 nodes, 6 tools)")
+			print("PASS: FondoGameState economy & upgrade purchase (27 nodes, 6 tools)")
 
 	# 4. Verify Atomic Save & Reload
 	var test_save_path := "user://test_atomic_save_v1.json"
