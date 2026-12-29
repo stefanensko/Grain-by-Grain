@@ -68,9 +68,23 @@ static func parse_build_number(tag_name: String) -> int:
 	return -1
 
 
+var _checked_fallback: bool = false
+
+
+func _request_fallback_manifest() -> void:
+	_checked_fallback = true
+	var url := "https://raw.githubusercontent.com/%s/releases/latest.json" % github_repo
+	var headers := PackedStringArray(["User-Agent: FONDO-Android-Updater"])
+	var err := _api_req.request(url, headers, HTTPClient.METHOD_GET)
+	if err != OK:
+		update_error.emit("HTTP %d" % err)
+
+
 func _on_api_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != 200:
-		# Silently treat 404 (no release yet) or offline as non-fatal
+		if not _checked_fallback:
+			_request_fallback_manifest()
+			return
 		if response_code == 404:
 			status_changed.emit(tr("UPD_UP_TO_DATE") % current_build)
 		else:
@@ -83,24 +97,33 @@ func _on_api_completed(result: int, response_code: int, _headers: PackedStringAr
 		return
 
 	var data: Dictionary = json.data
-	var tag := str(data.get("tag_name", ""))
-	var remote_build := parse_build_number(tag)
+	var remote_build := -1
+	var download_url := ""
+
+	if data.has("build_number") and data.has("apk_url"):
+		remote_build = int(data.get("build_number", -1))
+		download_url = str(data.get("apk_url", ""))
+	else:
+		var tag := str(data.get("tag_name", ""))
+		remote_build = parse_build_number(tag)
+		var assets: Array = data.get("assets", [])
+		for a in assets:
+			if typeof(a) == TYPE_DICTIONARY and str(a.get("name", "")) == apk_asset_name:
+				download_url = str(a.get("browser_download_url", ""))
+				break
+		if download_url.is_empty():
+			for a in assets:
+				if typeof(a) == TYPE_DICTIONARY and str(a.get("name", "")).ends_with(".apk"):
+					download_url = str(a.get("browser_download_url", ""))
+					break
+
+	if download_url.is_empty() and not _checked_fallback:
+		_request_fallback_manifest()
+		return
+
 	if remote_build <= current_build:
 		status_changed.emit(tr("UPD_UP_TO_DATE") % current_build)
 		return
-
-	var download_url := ""
-	var assets: Array = data.get("assets", [])
-	for a in assets:
-		if typeof(a) == TYPE_DICTIONARY and str(a.get("name", "")) == apk_asset_name:
-			download_url = str(a.get("browser_download_url", ""))
-			break
-	if download_url.is_empty():
-		# Fallback to first .apk asset
-		for a in assets:
-			if typeof(a) == TYPE_DICTIONARY and str(a.get("name", "")).ends_with(".apk"):
-				download_url = str(a.get("browser_download_url", ""))
-				break
 
 	if download_url.is_empty():
 		update_error.emit("APK mancante")
