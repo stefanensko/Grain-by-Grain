@@ -36,47 +36,48 @@ void SandWorld::init(int64_t count, const SandParams &params, uint32_t seed) {
 	cs_ = 2.0f * rmax * 1.15f;
 	inv_cs_ = 1.0f / cs_;
 
-	// Pass 1: tight row-by-row packing in true equilibrium (no wide horizontal gaps, no initial overlap).
+	// Pass 1: valley-locked staggered hex equilibrium.
+	// Every grain sits squarely in the valley between two grains below it, so waking a local area
+	// NEVER triggers a self-sustaining sideways cascade across the rest of the pile.
+	const float s = 2.0f * rmax * 1.005f;
+	const float margin = rmax + 0.05f;
+	const int cols_even = (int)std::floor((p_.width - 2.0f * margin) / s) + 1;
+	const int cols_odd = (int)std::floor((p_.width - 2.0f * margin - 0.5f * s) / s) + 1;
 	std::vector<float> yu((size_t)count, 0.0f);
 	std::vector<int32_t> row_begin;
-	row_begin.reserve((size_t)(count / 150) + 16);
+	row_begin.reserve((size_t)(count / std::max(1, cols_odd)) + 16);
 	{
 		int64_t id = 0;
 		int64_t row = 0;
-		const float margin = 0.05f;
 		while (id < count) {
 			row_begin.push_back((int32_t)id);
-			float cur_x = margin + ((row & 1) ? p_.r_base * 0.92f : 0.0f);
-			// Previous row support window (check up to 2 rows below for irregular radii)
-			const int64_t prev_first_row = row >= 2 ? row - 2 : (row == 1 ? 0 : -1);
-			int32_t q_hint = (prev_first_row >= 0) ? row_begin[(size_t)prev_first_row] : 0;
-			const int32_t q_end = row_begin[(size_t)row];
-			while (id < count) {
+			const int cols = (row & 1) ? cols_odd : cols_even;
+			const float x0 = margin + ((row & 1) ? 0.5f * s : 0.0f);
+			const int32_t pb = (row > 0) ? row_begin[(size_t)row - 1] : 0;
+			const int32_t pe = row_begin[(size_t)row];
+			int32_t q_hint = pb;
+			for (int c = 0; c < cols && id < count; ++c) {
 				const uint32_t a = rnd();
 				const float u = (float)(a & 0xFFFF) / 65535.0f;
 				const float ri = p_.r_base * (1.0f + p_.r_var * (2.0f * u - 1.0f));
-				const float xi = cur_x + ri;
-				if (xi + ri + margin > p_.width) break;
+				const float xi = x0 + (float)c * s;
 				x_[(size_t)id] = xi;
 				r_[(size_t)id] = ri;
 				variant_[(size_t)id] = (uint8_t)(rnd() >> 11);
 				float h = ri;
 				if (row > 0) {
 					h = 0.0f;
-					// Scan supporting grains from previous 1-2 rows
-					const int32_t pb = row_begin[(size_t)row - 1];
-					while (q_hint < pb && x_[(size_t)q_hint] < xi - 2.4f * rmax) q_hint++;
-					for (int32_t q = q_hint; q < q_end; ++q) {
+					while (q_hint < pe && x_[(size_t)q_hint] < xi - 2.2f * rmax) q_hint++;
+					for (int32_t q = q_hint; q < pe; ++q) {
 						const float dx = xi - x_[(size_t)q];
 						const float rr = ri + r_[(size_t)q];
-						if (dx < -rr && q >= pb) break;
+						if (dx < -rr) break;
 						if (std::fabs(dx) >= rr) continue;
 						h = std::max(h, yu[(size_t)q] + std::sqrt(rr * rr - dx * dx));
 					}
 					if (h <= 0.0f) h = ri;
 				}
 				yu[(size_t)id] = h;
-				cur_x = xi + ri + 0.015f;
 				id++;
 			}
 			row++;
@@ -307,7 +308,8 @@ int SandWorld::scoop_at(float px, float py, float radius, int max_count) {
 		if (remaining_ > 0) remaining_--;
 	}
 	if (removed > 0) {
-		wake_around(px, py, radius + 5.0f * p_.r_base);
+		// Wake immediate neighbours + a compact upward column so sand above fills the void cleanly
+		wake_around(px, py - 2.5f * p_.r_base, radius + 4.5f * p_.r_base);
 	}
 	return removed;
 }
@@ -426,7 +428,8 @@ void SandWorld::solve_contacts(int32_t i, float) {
 				float dx = x_[i] - x_[j], dy = y_[i] - y_[j];
 				const float rr = r_[i] + r_[j];
 				const float d2 = dx * dx + dy * dy;
-				if (waker && d2 < (rr + 0.4f) * (rr + 0.4f)) enqueue_wake(j);
+				// Only wake sleepers above or beside the moving grain (never destabilize compact floor below)
+				if (waker && dy >= -0.35f * rr && d2 < (rr + 0.45f) * (rr + 0.45f)) enqueue_wake(j);
 				if (d2 >= rr * rr) continue;
 				float d = std::sqrt(d2);
 				float nx, ny;

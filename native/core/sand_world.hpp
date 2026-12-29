@@ -13,17 +13,17 @@ namespace fondo {
 struct SandParams {
 	float width = 432.0f;
 	float r_base = 1.0f;       // mean grain radius
-	float r_var = 0.15f;       // +-15% radius variation
+	float r_var = 0.08f;       // +-8% radius variation (keeps valley-locked packing compact)
 	float gravity = 1000.0f;   // units / s^2
 	int substeps = 3;
 	int iterations = 4;
-	float mu_static = 0.25f;
-	float mu_kinetic = 0.18f;
+	float mu_static = 0.22f;
+	float mu_kinetic = 0.16f;
 	float damping = 0.997f;    // per substep velocity damping
 	float contact_damping = 0.91f; // per-substep velocity factor for grains in contact (bulk friction / rolling resistance)
 	float max_speed = 250.0f;  // units / s (keeps displacement per substep < one diameter)
-	float wake_speed = 16.0f;  // moving faster than this wakes touching sleepers
-	float sleep_speed = 7.8f;  // slower than this for sleep_frames => sleep
+	float wake_speed = 12.0f;  // moving faster than this wakes touching sleepers above/beside
+	float sleep_speed = 8.0f;  // slower than this for sleep_frames => sleep
 	int sleep_frames = 10;
 	int awake_budget = 10000;  // max simultaneously simulated grains
 	float headroom = 1000.0f;  // empty space above the pile

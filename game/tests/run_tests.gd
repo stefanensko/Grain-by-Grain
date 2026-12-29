@@ -10,11 +10,11 @@ func _init() -> void:
 		failures += 1
 	else:
 		var cfg = JSON.parse_string(f.get_as_text())
-		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 2:
+		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 3:
 			printerr("FAIL: sandbox_config.json mismatch")
 			failures += 1
 		else:
-			print("PASS: sandbox_config.json valid (build=2, default_grains=1000000)")
+			print("PASS: sandbox_config.json valid (build=3, default_grains=1000000)")
 
 	# 2. Verify Italian localization
 	TranslationServer.set_locale("it")

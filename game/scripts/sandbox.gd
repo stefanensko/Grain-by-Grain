@@ -16,6 +16,7 @@ var _multimesh: MultiMesh
 var _shader_mat: ShaderMaterial
 var _camera: Camera2D
 var _jar_overlay: Control
+var _minimap_ctrl: Control
 
 var _world_width: float = 432.0
 var _world_height: float = 11000.0
@@ -41,11 +42,11 @@ var _save_timer: float = 0.0
 var _hud_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
-# Visual particles & physical helpers (ants, moles)
-var _flying: Array = []   # [{pos, start, target, t, dur, gold}]
-var _floats: Array = []   # [{pos, txt, t, col}]
-var _ants: Array = []     # [{x, y, dir, carrying, trip_t, state}]
-var _moles: Array = []    # [{x, y, vx, vy, dig_acc}]
+# Visual particles & physical helpers
+var _flying: Array = []
+var _floats: Array = []
+var _ants: Array = []
+var _moles: Array = []
 
 # Touch tracking
 var _touches: Dictionary = {}
@@ -54,7 +55,7 @@ var _touch_world: Vector2 = Vector2.ZERO
 var _touch_screen: Vector2 = Vector2.ZERO
 var _scroll_prev_y: float = 0.0
 var _cam_y: float = 0.0
-var _slider_dragging: bool = false
+var _minimap_dragging: bool = false
 
 # UI nodes
 var _canvas: CanvasLayer
@@ -67,7 +68,6 @@ var _hand_bar: ProgressBar
 var _tree_btn: Button
 var _tree_badge: Label
 var _hint_lbl: Label
-var _depth_slider: VSlider
 var _debug_panel: PanelContainer
 var _debug_label: Label
 var _budget_btn: Button
@@ -78,6 +78,7 @@ var _set_haptics_btn: Button
 var _set_motion_btn: Button
 var _set_grav_btn: Button
 var _set_debug_btn: Button
+var _snd_icon_ctrl: Control
 var _update_panel: PanelContainer
 var _update_label: Label
 var _update_install_btn: Button
@@ -132,6 +133,8 @@ func _apply_settings() -> void:
 	FondoHaptics.enabled = bool(_state.settings.get("haptics", true))
 	if _debug_panel:
 		_debug_panel.visible = bool(_state.settings.get("debug", false))
+	if _snd_icon_ctrl:
+		_snd_icon_ctrl.queue_redraw()
 
 
 func _setup_world_nodes() -> void:
@@ -168,7 +171,6 @@ func _init_simulation() -> void:
 	_sim.set_awake_budget(int(_awake_budgets[_budget_idx]))
 	_world_height = _sim.get_world_height()
 
-	# CRITICAL FIX: span custom_aabb across the entire shaft so Godot never frustum-culls MultiMeshInstance2D on scroll!
 	_multimesh.custom_aabb = AABB(
 		Vector3(-400.0, -400.0, -10.0),
 		Vector3(_world_width + 800.0, _world_height + 800.0, 20.0)
@@ -179,31 +181,37 @@ func _init_simulation() -> void:
 	_cam_y = _sim.get_surface_y() + 180.0
 	_hand_grains = 0
 	_hand_golds = 0
+	_scoop_acc = 0.0
 	_ants.clear()
 	_moles.clear()
 	_clamp_camera()
 	queue_redraw()
 
 
-func _pill(hex: String, radius: int = 20) -> StyleBoxFlat:
+func _pill(hex: String, radius: int = 24, border_hex: String = "", border_w: int = 0, shadow_sz: int = 0) -> StyleBoxFlat:
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(hex)
 	st.set_corner_radius_all(radius)
-	st.content_margin_left = 16
-	st.content_margin_right = 16
-	st.content_margin_top = 10
-	st.content_margin_bottom = 10
+	if border_w > 0 and not border_hex.is_empty():
+		st.border_color = Color(border_hex)
+		st.set_border_width_all(border_w)
+	if shadow_sz > 0:
+		st.shadow_color = Color(0.0, 0.0, 0.0, 0.38)
+		st.shadow_size = shadow_sz
+		st.shadow_offset = Vector2(0, 4)
+	st.content_margin_left = 20
+	st.content_margin_right = 20
+	st.content_margin_top = 12
+	st.content_margin_bottom = 12
 	return st
 
 
 func _setup_ui() -> void:
 	var theme_cfg: Dictionary = _cfg.get("theme", {})
-	var surf := str(theme_cfg.get("surface", "#2D251F"))
-	var cont := str(theme_cfg.get("surface_container", "#3A3028"))
 	var prim := str(theme_cfg.get("primary", "#F0AD52"))
-	var on_prim := str(theme_cfg.get("on_primary", "#261706"))
+	var on_prim := str(theme_cfg.get("on_primary", "#241405"))
 	var txt := str(theme_cfg.get("text_primary", "#F7EFE6"))
-	var txt2 := str(theme_cfg.get("text_secondary", "#C5B6A6"))
+	var txt2 := str(theme_cfg.get("text_secondary", "#CBBBA9"))
 
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
@@ -213,7 +221,6 @@ func _setup_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.add_child(root)
 
-	# Compute safe area padding for Pixel 10 Pro punch-hole & gesture bar
 	var safe := DisplayServer.get_display_safe_area()
 	var win_size := DisplayServer.window_get_size()
 	if win_size.y > 0 and safe.size.y > 0:
@@ -221,57 +228,54 @@ func _setup_ui() -> void:
 		_top_pad = maxf(44.0, float(safe.position.y) * scale_y + 18.0)
 		_bot_pad = maxf(40.0, float(win_size.y - (safe.position.y + safe.size.y)) * scale_y + 18.0)
 
-	# Glass Jar + Flying Grains + Floating +€ Overlay (drawn in screen space, non-blocking)
+	# Glass Jar + Flying Grains + Floating +€ Overlay
 	_jar_overlay = Control.new()
 	_jar_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_jar_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_jar_overlay.draw.connect(_draw_jar_and_vfx)
 	root.add_child(_jar_overlay)
 
-	# Top Header Bar: Settings | Coins & Progress | Audio
+	# Top Header Bar: Circular Settings | Frosted Obsidian Wallet Pill | Circular Audio
 	var top_bar := HBoxContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_left = 20
-	top_bar.offset_right = -20
+	top_bar.offset_left = 24
+	top_bar.offset_right = -24
 	top_bar.offset_top = _top_pad
-	top_bar.offset_bottom = _top_pad + 136
-	top_bar.add_theme_constant_override("separation", 12)
+	top_bar.offset_bottom = _top_pad + 132
+	top_bar.add_theme_constant_override("separation", 16)
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(top_bar)
 
 	var set_btn := Button.new()
-	set_btn.text = "⚙"
-	set_btn.custom_minimum_size = Vector2(86, 86)
+	set_btn.custom_minimum_size = Vector2(92, 92)
 	set_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	set_btn.add_theme_font_size_override("font_size", 36)
-	set_btn.add_theme_stylebox_override("normal", _pill(surf + "E6", 24))
-	set_btn.add_theme_color_override("font_color", Color(txt))
+	set_btn.add_theme_stylebox_override("normal", _pill("#261F1AD8", 46, "#66554580", 2, 8))
+	set_btn.add_theme_stylebox_override("pressed", _pill("#3A2F27EE", 46, "#88725D", 2, 4))
 	set_btn.pressed.connect(func():
 		_refresh_settings_labels()
 		_settings_panel.visible = not _settings_panel.visible
 	)
+	var gear_icon := Control.new()
+	gear_icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gear_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gear_icon.draw.connect(func(): _draw_gear_icon(gear_icon))
+	set_btn.add_child(gear_icon)
 	top_bar.add_child(set_btn)
 
 	var wallet_panel := PanelContainer.new()
 	wallet_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	wallet_panel.add_theme_stylebox_override("panel", _pill(surf + "DF", 26))
+	wallet_panel.add_theme_stylebox_override("panel", _pill("#211A15DC", 40, "#6E5A4678", 2, 12))
 	top_bar.add_child(wallet_panel)
 
 	var wv := VBoxContainer.new()
-	wv.add_theme_constant_override("separation", 4)
+	wv.add_theme_constant_override("separation", 6)
 	wallet_panel.add_child(wv)
 
 	_coins_lbl = Label.new()
 	_coins_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_coins_lbl.add_theme_font_size_override("font_size", 42)
-	_coins_lbl.add_theme_color_override("font_color", Color(prim))
+	_coins_lbl.add_theme_font_size_override("font_size", 44)
+	_coins_lbl.add_theme_color_override("font_color", Color("#F5CE86"))
 	wv.add_child(_coins_lbl)
-
-	_left_lbl = Label.new()
-	_left_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_left_lbl.add_theme_font_size_override("font_size", 22)
-	_left_lbl.add_theme_color_override("font_color", Color(txt2))
-	wv.add_child(_left_lbl)
 
 	_progress_bar = ProgressBar.new()
 	_progress_bar.min_value = 0.0
@@ -279,72 +283,77 @@ func _setup_ui() -> void:
 	_progress_bar.show_percentage = false
 	_progress_bar.custom_minimum_size = Vector2(0, 12)
 	var pbg := StyleBoxFlat.new()
-	pbg.bg_color = Color("#1B1511")
+	pbg.bg_color = Color("#130E0B")
 	pbg.set_corner_radius_all(6)
 	var pfg := StyleBoxFlat.new()
-	pfg.bg_color = Color(prim)
+	pfg.bg_color = Color("#F0B254")
 	pfg.set_corner_radius_all(6)
 	_progress_bar.add_theme_stylebox_override("background", pbg)
 	_progress_bar.add_theme_stylebox_override("fill", pfg)
 	wv.add_child(_progress_bar)
 
+	_left_lbl = Label.new()
+	_left_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_left_lbl.add_theme_font_size_override("font_size", 21)
+	_left_lbl.add_theme_color_override("font_color", Color(txt2))
+	wv.add_child(_left_lbl)
+
 	var snd_btn := Button.new()
-	snd_btn.text = "🔊" if bool(_state.settings.get("audio", true)) else "🔇"
-	snd_btn.custom_minimum_size = Vector2(86, 86)
+	snd_btn.custom_minimum_size = Vector2(92, 92)
 	snd_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	snd_btn.add_theme_font_size_override("font_size", 34)
-	snd_btn.add_theme_stylebox_override("normal", _pill(surf + "E6", 24))
-	snd_btn.add_theme_color_override("font_color", Color(txt))
+	snd_btn.add_theme_stylebox_override("normal", _pill("#261F1AD8", 46, "#66554580", 2, 8))
+	snd_btn.add_theme_stylebox_override("pressed", _pill("#3A2F27EE", 46, "#88725D", 2, 4))
 	snd_btn.pressed.connect(func():
 		_state.settings["audio"] = not bool(_state.settings.get("audio", true))
-		snd_btn.text = "🔊" if bool(_state.settings["audio"]) else "🔇"
 		_apply_settings()
 		FondoSaveManager.save_atomic(_state)
 	)
+	_snd_icon_ctrl = Control.new()
+	_snd_icon_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_snd_icon_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_snd_icon_ctrl.draw.connect(func(): _draw_sound_icon(_snd_icon_ctrl))
+	snd_btn.add_child(_snd_icon_ctrl)
 	top_bar.add_child(snd_btn)
 
-	# Right-edge vertical depth slider (one-handed scrolling through all 1M grains)
-	_depth_slider = VSlider.new()
-	_depth_slider.min_value = 0.0
-	_depth_slider.max_value = 1.0
-	_depth_slider.step = 0.0004
-	_depth_slider.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	_depth_slider.offset_left = -64
-	_depth_slider.offset_right = -10
-	_depth_slider.offset_top = _top_pad + 260
-	_depth_slider.offset_bottom = -(_bot_pad + 190)
-	_depth_slider.drag_started.connect(func(): _slider_dragging = true)
-	_depth_slider.drag_ended.connect(func(_c): _slider_dragging = false)
-	_depth_slider.value_changed.connect(_on_depth_slider_changed)
-	root.add_child(_depth_slider)
+	# Sleek Right-Edge Geological Strata Depth Minimap (replaces raw VSlider)
+	_minimap_ctrl = Control.new()
+	_minimap_ctrl.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	_minimap_ctrl.offset_left = -56
+	_minimap_ctrl.offset_right = -14
+	_minimap_ctrl.offset_top = _top_pad + 270
+	_minimap_ctrl.offset_bottom = -(_bot_pad + 210)
+	_minimap_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
+	_minimap_ctrl.draw.connect(_draw_depth_minimap)
+	_minimap_ctrl.gui_input.connect(_on_minimap_input)
+	root.add_child(_minimap_ctrl)
 
-	# Hint pill above bottom bar
+	# Subtle Hint Pill above bottom bar
 	_hint_lbl = Label.new()
 	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_hint_lbl.offset_left = 48
-	_hint_lbl.offset_right = -48
-	_hint_lbl.offset_top = -(_bot_pad + 218)
-	_hint_lbl.offset_bottom = -(_bot_pad + 150)
+	_hint_lbl.offset_left = 56
+	_hint_lbl.offset_right = -56
+	_hint_lbl.offset_top = -(_bot_pad + 216)
+	_hint_lbl.offset_bottom = -(_bot_pad + 148)
 	_hint_lbl.add_theme_font_size_override("font_size", 22)
 	_hint_lbl.add_theme_color_override("font_color", Color(txt))
-	_hint_lbl.add_theme_stylebox_override("normal", _pill("#1C1612D8", 18))
+	_hint_lbl.add_theme_stylebox_override("normal", _pill("#1E1713DF", 22, "#59483B66", 1))
 	root.add_child(_hint_lbl)
 
-	# Bottom One-Handed Bar: Hand Meter + Albero Button
+	# Bottom One-Handed Floating Pills: Hand Meter + Albero
 	var bot_bar := HBoxContainer.new()
 	bot_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot_bar.offset_left = 20
-	bot_bar.offset_right = -20
-	bot_bar.offset_top = -(_bot_pad + 132)
+	bot_bar.offset_left = 24
+	bot_bar.offset_right = -24
+	bot_bar.offset_top = -(_bot_pad + 126)
 	bot_bar.offset_bottom = -_bot_pad
-	bot_bar.add_theme_constant_override("separation", 12)
+	bot_bar.add_theme_constant_override("separation", 14)
 	root.add_child(bot_bar)
 
 	var hand_panel := PanelContainer.new()
 	hand_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hand_panel.add_theme_stylebox_override("panel", _pill(surf + "F0", 28))
+	hand_panel.add_theme_stylebox_override("panel", _pill("#261E18E6", 38, "#6A564488", 2, 10))
 	bot_bar.add_child(hand_panel)
 
 	var hv := VBoxContainer.new()
@@ -356,72 +365,78 @@ func _setup_ui() -> void:
 
 	_hand_tool_lbl = Label.new()
 	_hand_tool_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hand_tool_lbl.add_theme_font_size_override("font_size", 28)
+	_hand_tool_lbl.add_theme_font_size_override("font_size", 27)
 	_hand_tool_lbl.add_theme_color_override("font_color", Color(txt))
 	hr.add_child(_hand_tool_lbl)
 
 	_hand_count_lbl = Label.new()
-	_hand_count_lbl.add_theme_font_size_override("font_size", 26)
-	_hand_count_lbl.add_theme_color_override("font_color", Color(txt2))
+	_hand_count_lbl.add_theme_font_size_override("font_size", 25)
+	_hand_count_lbl.add_theme_color_override("font_color", Color("#E8C07A"))
 	hr.add_child(_hand_count_lbl)
 
 	_hand_bar = ProgressBar.new()
 	_hand_bar.min_value = 0.0
 	_hand_bar.max_value = 1.0
 	_hand_bar.show_percentage = false
-	_hand_bar.custom_minimum_size = Vector2(0, 18)
+	_hand_bar.custom_minimum_size = Vector2(0, 16)
 	var hbg := StyleBoxFlat.new()
-	hbg.bg_color = Color("#1A1410")
-	hbg.set_corner_radius_all(9)
+	hbg.bg_color = Color("#140F0C")
+	hbg.set_corner_radius_all(8)
 	var hfg := StyleBoxFlat.new()
-	hfg.bg_color = Color("#E5B36A")
-	hfg.set_corner_radius_all(9)
+	hfg.bg_color = Color("#F2B85E")
+	hfg.set_corner_radius_all(8)
 	_hand_bar.add_theme_stylebox_override("background", hbg)
 	_hand_bar.add_theme_stylebox_override("fill", hfg)
 	hv.add_child(_hand_bar)
 
 	_tree_btn = Button.new()
-	_tree_btn.text = tr("HUD_BTN_TREE")
-	_tree_btn.custom_minimum_size = Vector2(240, 118)
+	_tree_btn.text = "     " + tr("HUD_BTN_TREE")
+	_tree_btn.custom_minimum_size = Vector2(252, 114)
 	_tree_btn.add_theme_font_size_override("font_size", 30)
-	_tree_btn.add_theme_stylebox_override("normal", _pill(prim, 28))
-	_tree_btn.add_theme_stylebox_override("pressed", _pill("#D9943A", 28))
+	_tree_btn.add_theme_stylebox_override("normal", _pill(prim, 38, "#FFD78E", 2, 10))
+	_tree_btn.add_theme_stylebox_override("pressed", _pill("#D9943A", 38, "#F5BE69", 2, 4))
 	_tree_btn.add_theme_color_override("font_color", Color(on_prim))
 	_tree_btn.pressed.connect(func():
 		_release_touch_and_launch()
 		_tree_overlay.open_tree()
 	)
+	var tree_ico := Control.new()
+	tree_ico.position = Vector2(26, 28)
+	tree_ico.size = Vector2(56, 56)
+	tree_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tree_ico.draw.connect(func(): _draw_tree_icon(tree_ico, Color(on_prim)))
+	_tree_btn.add_child(tree_ico)
 	bot_bar.add_child(_tree_btn)
 
 	_tree_badge = Label.new()
 	_tree_badge.visible = false
 	_tree_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tree_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_tree_badge.position = Vector2(188, -10)
-	_tree_badge.custom_minimum_size = Vector2(46, 46)
+	_tree_badge.position = Vector2(204, -10)
+	_tree_badge.custom_minimum_size = Vector2(48, 48)
 	_tree_badge.add_theme_font_size_override("font_size", 24)
-	_tree_badge.add_theme_color_override("font_color", Color("#0E2623"))
-	_tree_badge.add_theme_stylebox_override("normal", _pill("#5EEAD4", 23))
+	_tree_badge.add_theme_color_override("font_color", Color("#0C2623"))
+	_tree_badge.add_theme_stylebox_override("normal", _pill("#6EE7D4", 24, "#1A1410", 2))
 	_tree_btn.add_child(_tree_badge)
 
 	# Collapsible Debug Panel (toggled from Settings)
 	_debug_panel = PanelContainer.new()
 	_debug_panel.visible = bool(_state.settings.get("debug", false))
-	_debug_panel.add_theme_stylebox_override("panel", _pill(surf + "DD", 18))
-	_debug_panel.position = Vector2(20, _top_pad + 152)
+	_debug_panel.add_theme_stylebox_override("panel", _pill("#201A15DF", 20, "#4E3F33", 1))
+	_debug_panel.position = Vector2(24, _top_pad + 152)
 	root.add_child(_debug_panel)
 
 	var dbg_v := VBoxContainer.new()
 	_debug_panel.add_child(dbg_v)
 	_debug_label = Label.new()
-	_debug_label.add_theme_font_size_override("font_size", 22)
+	_debug_label.add_theme_font_size_override("font_size", 21)
 	_debug_label.add_theme_color_override("font_color", Color(txt))
 	dbg_v.add_child(_debug_label)
 
 	_budget_btn = Button.new()
 	_budget_btn.text = "Budget: 5K"
-	_budget_btn.add_theme_font_size_override("font_size", 22)
-	_budget_btn.add_theme_stylebox_override("normal", _pill(cont, 12))
+	_budget_btn.add_theme_font_size_override("font_size", 21)
+	_budget_btn.add_theme_stylebox_override("normal", _pill("#362C24", 14))
 	_budget_btn.add_theme_color_override("font_color", Color(txt))
 	_budget_btn.pressed.connect(func():
 		_budget_idx = (_budget_idx + 1) % _awake_budgets.size()
@@ -434,12 +449,12 @@ func _setup_ui() -> void:
 	# Updater Banner
 	_update_panel = PanelContainer.new()
 	_update_panel.visible = false
-	_update_panel.add_theme_stylebox_override("panel", _pill(cont + "F5", 20))
+	_update_panel.add_theme_stylebox_override("panel", _pill("#2A221BF5", 24, "#6E563B", 2, 8))
 	_update_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_update_panel.offset_left = 20
-	_update_panel.offset_right = -20
-	_update_panel.offset_top = _top_pad + 150
-	_update_panel.offset_bottom = _top_pad + 250
+	_update_panel.offset_left = 24
+	_update_panel.offset_right = -24
+	_update_panel.offset_top = _top_pad + 148
+	_update_panel.offset_bottom = _top_pad + 244
 	root.add_child(_update_panel)
 
 	var uh := HBoxContainer.new()
@@ -449,46 +464,133 @@ func _setup_ui() -> void:
 	_update_label = Label.new()
 	_update_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_update_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_update_label.add_theme_font_size_override("font_size", 24)
+	_update_label.add_theme_font_size_override("font_size", 23)
 	_update_label.add_theme_color_override("font_color", Color(txt))
 	uh.add_child(_update_label)
 
 	_update_install_btn = Button.new()
 	_update_install_btn.visible = false
 	_update_install_btn.text = tr("UPD_BTN_INSTALL")
-	_update_install_btn.add_theme_font_size_override("font_size", 24)
-	_update_install_btn.add_theme_stylebox_override("normal", _pill(prim, 14))
+	_update_install_btn.add_theme_font_size_override("font_size", 23)
+	_update_install_btn.add_theme_stylebox_override("normal", _pill(prim, 18))
 	_update_install_btn.add_theme_color_override("font_color", Color(on_prim))
 	_update_install_btn.pressed.connect(func(): _updater.trigger_install())
 	uh.add_child(_update_install_btn)
 
 	var uclose := Button.new()
-	uclose.text = "✕"
-	uclose.add_theme_font_size_override("font_size", 24)
-	uclose.add_theme_stylebox_override("normal", _pill(surf, 14))
+	uclose.text = "×"
+	uclose.add_theme_font_size_override("font_size", 28)
+	uclose.add_theme_stylebox_override("normal", _pill("#3A3028", 18))
 	uclose.add_theme_color_override("font_color", Color(txt))
 	uclose.pressed.connect(func(): _update_panel.visible = false)
 	uh.add_child(uclose)
 
-	# Settings Modal
-	_build_settings_modal(root, surf, cont, prim, on_prim, txt)
+	_build_settings_modal(root, "#241D18", "#342A23", prim, on_prim, txt)
 
-	# Upgrade Tree Overlay
 	_tree_overlay = FondoTreeOverlay.new()
 	root.add_child(_tree_overlay)
 	_tree_overlay.setup(_state, theme_cfg, _top_pad, _bot_pad)
 	_tree_overlay.purchased.connect(_on_upgrade_purchased)
 
 
+func _draw_gear_icon(ctrl: Control) -> void:
+	var c := ctrl.size * 0.5
+	var col := Color("#F2E5D5")
+	ctrl.draw_arc(c, 10.0, 0.0, TAU, 16, col, 3.0, true)
+	ctrl.draw_arc(c, 19.0, 0.0, TAU, 20, col, 3.0, true)
+	for i in range(8):
+		var a := float(i) * TAU / 8.0
+		var dir := Vector2(cos(a), sin(a))
+		ctrl.draw_line(c + dir * 19.0, c + dir * 25.0, col, 4.5, true)
+
+
+func _draw_sound_icon(ctrl: Control) -> void:
+	var c := ctrl.size * 0.5
+	var on := bool(_state.settings.get("audio", true))
+	var col := Color("#F2E5D5") if on else Color("#8E7D6F")
+	var heights := [12.0, 24.0, 34.0, 20.0, 12.0]
+	for i in range(5):
+		var x := c.x + float(i - 2) * 10.0
+		var h: float = heights[i] * (0.5 if on else 0.16)
+		ctrl.draw_line(Vector2(x, c.y - h), Vector2(x, c.y + h), col, 4.0, true)
+	if not on:
+		ctrl.draw_line(c + Vector2(-20, -20), c + Vector2(20, 20), Color("#E07A68"), 3.5, true)
+
+
+func _draw_tree_icon(ctrl: Control, col: Color) -> void:
+	var c := ctrl.size * 0.5
+	ctrl.draw_line(c + Vector2(0, 16), c + Vector2(0, -14), col, 4.0, true)
+	ctrl.draw_line(c + Vector2(0, 4), c + Vector2(-13, -7), col, 3.5, true)
+	ctrl.draw_line(c + Vector2(0, -2), c + Vector2(13, -13), col, 3.5, true)
+	ctrl.draw_circle(c + Vector2(0, -16), 4.5, col)
+	ctrl.draw_circle(c + Vector2(-14, -9), 4.0, col)
+	ctrl.draw_circle(c + Vector2(14, -14), 4.0, col)
+
+
+func _draw_depth_minimap() -> void:
+	var sz := _minimap_ctrl.size
+	var bar_w := 18.0
+	var bx := sz.x - bar_w - 6.0
+	var rect := Rect2(bx, 0.0, bar_w, sz.y)
+
+	# Translucent obsidian capsule frame
+	var bg_st := StyleBoxFlat.new()
+	bg_st.bg_color = Color("#1A1410C8")
+	bg_st.border_color = Color("#7A645088")
+	bg_st.set_border_width_all(2)
+	bg_st.set_corner_radius_all(9)
+	_minimap_ctrl.draw_style_box(bg_st, rect)
+
+	# Strata color bands inside minimap
+	var bands := [Color("#EBD197"), Color("#D8A158"), Color("#C47144"), Color("#C78278"), Color("#E5D4B3"), Color("#A85D3B"), Color("#7D5438")]
+	var inner_h := sz.y - 12.0
+	var seg_h := inner_h / float(bands.size())
+	for i in range(bands.size()):
+		var sr := Rect2(bx + 4.0, 6.0 + float(i) * seg_h, bar_w - 8.0, seg_h - 1.0)
+		_minimap_ctrl.draw_rect(sr, Color(bands[i], 0.65), true)
+
+	# Current camera viewport pill indicator
+	var vis_h := _get_visible_world_height()
+	var min_y := vis_h * 0.4
+	var max_y := maxf(min_y + 1.0, _world_height - vis_h * 0.4)
+	var frac := clampf((_cam_y - min_y) / (max_y - min_y), 0.0, 1.0)
+	var ind_h := maxf(34.0, inner_h * clampf(vis_h / maxf(1.0, _world_height), 0.04, 0.35))
+	var ind_y := 6.0 + frac * (inner_h - ind_h)
+	var ind_st := StyleBoxFlat.new()
+	ind_st.bg_color = Color("#FFF4E0EE")
+	ind_st.set_corner_radius_all(7)
+	_minimap_ctrl.draw_style_box(ind_st, Rect2(bx + 2.0, ind_y, bar_w - 4.0, ind_h))
+
+
+func _on_minimap_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		_minimap_dragging = event.pressed
+		if event.pressed:
+			_jump_cam_from_minimap(event.position.y)
+		_minimap_ctrl.accept_event()
+	elif event is InputEventScreenDrag and _minimap_dragging:
+		_jump_cam_from_minimap(event.position.y)
+		_minimap_ctrl.accept_event()
+
+
+func _jump_cam_from_minimap(local_y: float) -> void:
+	var frac := clampf(local_y / maxf(1.0, _minimap_ctrl.size.y), 0.0, 1.0)
+	var vis_h := _get_visible_world_height()
+	var min_y := vis_h * 0.4
+	var max_y := maxf(min_y, _world_height - vis_h * 0.4)
+	_cam_y = lerpf(min_y, max_y, frac)
+	_clamp_camera()
+
+
 func _build_settings_modal(root: Control, surf: String, cont: String, prim: String, on_prim: String, txt: String) -> void:
 	_settings_panel = PanelContainer.new()
 	_settings_panel.visible = false
-	_settings_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 28))
+	_settings_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 32, "#59483B", 2, 16))
 	_settings_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_settings_panel.offset_left = -380
-	_settings_panel.offset_right = 380
-	_settings_panel.offset_top = -380
-	_settings_panel.offset_bottom = 380
+	_settings_panel.offset_left = -390
+	_settings_panel.offset_right = 390
+	_settings_panel.offset_top = -390
+	_settings_panel.offset_bottom = 390
 	root.add_child(_settings_panel)
 
 	var sv := VBoxContainer.new()
@@ -505,10 +607,10 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 	sh.add_child(stitle)
 
 	var sclose := Button.new()
-	sclose.text = "✕"
+	sclose.text = "×"
 	sclose.custom_minimum_size = Vector2(72, 72)
-	sclose.add_theme_font_size_override("font_size", 28)
-	sclose.add_theme_stylebox_override("normal", _pill(cont, 18))
+	sclose.add_theme_font_size_override("font_size", 34)
+	sclose.add_theme_stylebox_override("normal", _pill(cont, 22))
 	sclose.add_theme_color_override("font_color", Color(txt))
 	sclose.pressed.connect(func(): _settings_panel.visible = false)
 	sh.add_child(sclose)
@@ -548,7 +650,7 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 	)
 	sv.add_child(_set_debug_btn)
 
-	var rbtn := _make_setting_btn("#5C2B29", txt)
+	var rbtn := _make_setting_btn("#5A2A27", txt)
 	rbtn.text = tr("SET_RESET")
 	rbtn.pressed.connect(func():
 		_settings_panel.visible = false
@@ -556,10 +658,9 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 	)
 	sv.add_child(rbtn)
 
-	# Reset Confirmation Modal
 	_reset_confirm_panel = PanelContainer.new()
 	_reset_confirm_panel.visible = false
-	_reset_confirm_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 28))
+	_reset_confirm_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 32, "#59483B", 2, 16))
 	_reset_confirm_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_reset_confirm_panel.offset_left = -360
 	_reset_confirm_panel.offset_right = 360
@@ -575,7 +676,7 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 	rlbl.text = tr("SET_RESET_CONFIRM")
 	rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rlbl.add_theme_font_size_override("font_size", 26)
+	rlbl.add_theme_font_size_override("font_size", 25)
 	rlbl.add_theme_color_override("font_color", Color(txt))
 	rv.add_child(rlbl)
 
@@ -606,8 +707,8 @@ func _make_setting_btn(bg: String, fg: String) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 78)
 	b.add_theme_font_size_override("font_size", 25)
-	b.add_theme_stylebox_override("normal", _pill(bg, 18))
-	b.add_theme_stylebox_override("pressed", _pill(bg, 18))
+	b.add_theme_stylebox_override("normal", _pill(bg, 22))
+	b.add_theme_stylebox_override("pressed", _pill(bg, 22))
 	b.add_theme_color_override("font_color", Color(fg))
 	return b
 
@@ -652,16 +753,6 @@ func _on_upgrade_purchased(_node_id: String) -> void:
 	FondoSaveManager.save_atomic(_state)
 
 
-func _on_depth_slider_changed(val: float) -> void:
-	if not _slider_dragging:
-		return
-	var vis_h := _get_visible_world_height()
-	var min_y := vis_h * 0.45
-	var max_y := maxf(min_y, _world_height - vis_h * 0.45)
-	_cam_y = lerpf(max_y, min_y, val)
-	_clamp_camera()
-
-
 func _get_visible_world_height() -> float:
 	var vp := get_viewport_rect().size
 	if _camera == null or _camera.zoom.y <= 0.001:
@@ -685,23 +776,19 @@ func _clamp_camera() -> void:
 	var max_y := maxf(min_y, _world_height - vis_h * 0.4)
 	_cam_y = clampf(_cam_y, min_y, max_y)
 	_camera.position = Vector2(_world_width * 0.5, _cam_y)
-	if _depth_slider and not _slider_dragging and max_y > min_y:
-		_depth_slider.set_value_no_signal(1.0 - (_cam_y - min_y) / (max_y - min_y))
+	if _minimap_ctrl:
+		_minimap_ctrl.queue_redraw()
 
 
 func _screen_to_world(screen_pos: Vector2) -> Vector2:
 	return get_canvas_transform().affine_inverse() * screen_pos
 
 
-func _world_to_screen(world_pos: Vector2) -> Vector2:
-	return get_canvas_transform() * world_pos
-
-
 func _jar_screen_rect() -> Rect2:
 	var vp := get_viewport_rect().size
-	var w := minf(220.0, vp.x * 0.24)
-	var h := 148.0
-	return Rect2(vp.x * 0.5 - w * 0.5, _top_pad + 148.0, w, h)
+	var w := minf(210.0, vp.x * 0.22)
+	var h := 162.0
+	return Rect2(vp.x * 0.5 - w * 0.5, _top_pad + 150.0, w, h)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -715,7 +802,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_primary_touch = idx
 				_touch_screen = event.position
 				_touch_world = _screen_to_world(event.position)
-				_scoop_acc = 1.0 # immediate tactile scoop on touch down
+				# Hold on sand to gather (never instant click-to-launch on quick tap!)
+				_scoop_acc = 0.0
 			elif _touches.size() == 2:
 				_release_touch_and_launch()
 				_scroll_prev_y = _avg_touch_y()
@@ -748,7 +836,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _release_touch_and_launch() -> void:
 	_primary_touch = -1
-	_sim.set_pusher(false, Vector2.ZERO, 10.0)
+	_scoop_acc = 0.0
 	if _hand_grains > 0:
 		_launch_hand()
 
@@ -772,7 +860,6 @@ func _update_gravity() -> void:
 				var dir := Vector2(g.x, -g.y)
 				if dir.length() > 0.2:
 					var nd := dir.normalized()
-					# 12-degree deadzone around straight down so normal holding stays rock-solid
 					if nd.y > 0.978 and absf(nd.x) < 0.21:
 						target = Vector2(0.0, _gravity_mag)
 					else:
@@ -813,14 +900,14 @@ func _launch_hand() -> void:
 		for i in range(show):
 			_flying.append({
 				"start": origin + Vector2(_rng.randf_range(-18, 18), _rng.randf_range(-18, 18)),
-				"target": Vector2(jar.position.x + jar.size.x * _rng.randf_range(0.25, 0.75), jar.position.y + jar.size.y * 0.72),
+				"target": Vector2(jar.position.x + jar.size.x * _rng.randf_range(0.28, 0.72), jar.position.y + jar.size.y * 0.70),
 				"t": -float(i) * 0.012,
 				"dur": dur,
 				"gold": i < golds,
 			})
-	_spawn_float(jar.position + Vector2(jar.size.x + 12, jar.size.y * 0.5), "+%s €" % _fmt_money(money), Color("#FFD56B") if golds > 0 else Color("#F7EFE6"))
+	_spawn_float(jar.position + Vector2(jar.size.x + 14, jar.size.y * 0.52), "+%s €" % _fmt_money(money), Color("#FFD56B") if golds > 0 else Color("#F7EFE6"))
 	if _combo > 0:
-		_spawn_float(jar.position + Vector2(-110, jar.size.y * 0.5), tr("HUD_SERIES") % _combo, Color("#6CC4DA"))
+		_spawn_float(jar.position + Vector2(-120, jar.size.y * 0.52), tr("HUD_SERIES") % _combo, Color("#6CC4DA"))
 
 	_hand_grains = 0
 	_hand_golds = 0
@@ -866,7 +953,6 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 			"y": surf + 8.0,
 			"dir": 1.0 if _rng.randf() > 0.5 else -1.0,
 			"timer": _rng.randf_range(0.0, float(st["ant_trip"])),
-			"carrying": false,
 		})
 	while _ants.size() > ant_target:
 		_ants.pop_back()
@@ -879,20 +965,17 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 		if float(ant["timer"]) >= float(st["ant_trip"]):
 			ant["timer"] = 0.0
 			var carry := int(st["ant_carry"])
-			var got := _sim.scoop_at(Vector2(float(ant["x"]), _cam_y), 14.0, carry)
-			if got <= 0:
-				got = _sim.take_surface_grains(carry)
+			var got := _sim.take_surface_grains(carry)
 			if got > 0:
 				_pay_grains(got, float(got) * float(st["value"]))
 
-	# Physical moles burrowing in the visible shaft
 	var mole_target := int(st["moles"])
 	while _moles.size() < mole_target:
 		_moles.append({
 			"x": _rng.randf_range(50.0, _world_width - 50.0),
-			"y": _cam_y + _rng.randf_range(-80.0, 120.0),
-			"vx": _rng.randf_range(-38.0, 38.0),
-			"vy": _rng.randf_range(-16.0, 16.0),
+			"y": _cam_y + _rng.randf_range(-60.0, 100.0),
+			"vx": _rng.randf_range(-34.0, 34.0),
+			"vy": _rng.randf_range(-14.0, 14.0),
 			"acc": 0.0,
 		})
 	while _moles.size() > mole_target:
@@ -910,13 +993,12 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 		if float(m["acc"]) >= 1.0:
 			var take := int(floor(float(m["acc"])))
 			m["acc"] = float(m["acc"]) - float(take)
-			var got := _sim.scoop_at(Vector2(float(m["x"]), float(m["y"])), 18.0, take)
+			var got := _sim.scoop_at(Vector2(float(m["x"]), float(m["y"])), 14.0, take)
 			if got <= 0:
 				got = _sim.take_surface_grains(take)
 			if got > 0:
 				_pay_grains(got, float(got) * float(st["value"]))
 
-	# Off-screen continuous machines (Nastro, Pompa, Escavatore)
 	var mgps := float(st["machine_gps"])
 	if mgps > 0.0:
 		_machine_acc += mgps * delta
@@ -939,17 +1021,16 @@ func _process(delta: float) -> void:
 	if _combo_timer > 0.0:
 		_combo_timer = maxf(0.0, _combo_timer - dt)
 
-	# Active single-finger scooping + physical pushing
+	# Hold-on-sand scooping (no pusher carving tunnels in compact lower layers!)
 	if _primary_touch >= 0 and _launch_cool <= 0.0 and not _tree_overlay.visible:
-		_sim.set_pusher(true, _touch_world, float(st["push_radius"]))
 		var cap := int(st["cap"])
 		if _hand_grains < cap:
 			_scoop_acc += float(st["rate"]) * dt
 			var want := mini(cap - _hand_grains, int(floor(_scoop_acc)))
 			if want > 0:
-				_scoop_acc -= float(want)
 				var got := _sim.scoop_at(_touch_world, float(st["scoop_radius"]), want)
 				if got > 0:
+					_scoop_acc -= float(want)
 					_hand_grains += got
 					var gp := float(st["gold_p"])
 					if gp > 0.0:
@@ -958,12 +1039,14 @@ func _process(delta: float) -> void:
 								_hand_golds += 1
 					_audio.play_scrape()
 					FondoHaptics.tap_scoop()
+				else:
+					# Touching empty air: keep accumulator capped so moving onto sand starts smoothly
+					_scoop_acc = minf(_scoop_acc, 0.5)
 		if _hand_grains >= cap and bool(st["auto_throw"]):
 			_launch_hand()
 
 	_step_helpers(dt, st)
 
-	# Step C++ physics & upload visible grains to MultiMesh
 	var vis_h := _get_visible_world_height()
 	var y0 := _cam_y - vis_h * 0.55 - 40.0
 	var y1 := _cam_y + vis_h * 0.55 + 40.0
@@ -977,7 +1060,6 @@ func _process(delta: float) -> void:
 	var sim_stats: Dictionary = _sim.get_stats()
 	_audio.awake_intensity = clampf(float(sim_stats.get("awake", 0)) / 2500.0, 0.0, 1.0)
 
-	# Animate coins, jar bounce, flying grains & floating popups
 	_shown_coins = lerpf(_shown_coins, _state.coins, minf(1.0, dt * 12.0))
 	if absf(_shown_coins - _state.coins) < 0.5:
 		_shown_coins = _state.coins
@@ -1037,7 +1119,7 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 		_hint_lbl.visible = false
 
 	if _debug_panel.visible:
-		var build_num := int(_cfg.get("app", {}).get("build_number", 2))
+		var build_num := int(_cfg.get("app", {}).get("build_number", 3))
 		_debug_label.text = "\n".join(PackedStringArray([
 			tr("DBG_FPS") % Engine.get_frames_per_second(),
 			tr("DBG_GRAINS") % [FondoGameState.format_int(int(sim_stats.get("remaining", 0))), FondoGameState.format_int(int(sim_stats.get("visible", 0))), str(int(sim_stats.get("awake", 0)))],
@@ -1049,30 +1131,26 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 
 
 func _draw() -> void:
-	var shaft_col := Color("#231D18")
-	var wall_col := Color("#171310")
-	var strata_col := Color("#2A221C")
-	var rim_col := Color("#4B3D31")
+	var shaft_col := Color("#1E1813")
+	var wall_col := Color("#2B2119")
+	var strata_col := Color("#392C21")
+	var rim_col := Color("#5A4635")
 
-	# Shaft background
 	draw_rect(Rect2(0.0, 0.0, _world_width, _world_height), shaft_col, true)
-	# Stratified side rock walls & floor
 	draw_rect(Rect2(-240.0, -240.0, 240.0, _world_height + 480.0), wall_col, true)
 	draw_rect(Rect2(_world_width, -240.0, 240.0, _world_height + 480.0), wall_col, true)
 	draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 480.0), wall_col, true)
 
-	# Subtle geological strata bands on rock walls
 	var sy := 0.0
 	while sy < _world_height:
-		draw_rect(Rect2(-240.0, sy, 238.0, 34.0), strata_col, true)
-		draw_rect(Rect2(_world_width + 2.0, sy + 18.0, 238.0, 34.0), strata_col, true)
-		sy += 140.0
+		draw_rect(Rect2(-240.0, sy, 238.0, 38.0), strata_col, true)
+		draw_rect(Rect2(_world_width + 2.0, sy + 20.0, 238.0, 38.0), strata_col, true)
+		sy += 145.0
 
 	draw_line(Vector2(0.0, 0.0), Vector2(0.0, _world_height), rim_col, 3.0)
 	draw_line(Vector2(_world_width, 0.0), Vector2(_world_width, _world_height), rim_col, 3.0)
 	draw_line(Vector2(0.0, _world_height), Vector2(_world_width, _world_height), rim_col, 3.5)
 
-	# Draw physical ants & moles in world space
 	for ant in _ants:
 		var ap := Vector2(float(ant["x"]), _sim.get_surface_y() + 2.0)
 		draw_circle(ap, 3.2, Color("#24150E"))
@@ -1082,36 +1160,67 @@ func _draw() -> void:
 		draw_circle(mp, 8.5, Color("#4A3A32"))
 		draw_circle(mp + Vector2(3.5 if float(m["vx"]) >= 0 else -3.5, -1.0), 3.0, Color("#D99B8C"))
 
-	# Draw tactile scoop ring while touching sand
+	# Tactile gathering ring + radial hold progress while holding on sand
 	if _primary_touch >= 0:
 		var st := _state.get_stats()
-		draw_arc(_touch_world, float(st["scoop_radius"]), 0.0, TAU, 28, Color("#F0AD52", 0.65), 1.8)
+		var sr := float(st["scoop_radius"])
+		draw_arc(_touch_world, sr, 0.0, TAU, 28, Color("#F0AD52", 0.35), 1.6)
+		var fill_frac := clampf(_scoop_acc, 0.0, 1.0)
+		if fill_frac > 0.02:
+			draw_arc(_touch_world, sr, -PI * 0.5, -PI * 0.5 + TAU * fill_frac, 24, Color("#FFD78E", 0.92), 2.4)
 
 
 func _draw_jar_and_vfx() -> void:
 	var jar := _jar_screen_rect()
-	var sc := 1.0 + _jar_bounce * 0.08
+	var sc := 1.0 + _jar_bounce * 0.07
 	var c := jar.get_center()
 	var r := Rect2(c - jar.size * 0.5 * sc, jar.size * sc)
 
-	# Jar body (translucent warm glass)
-	_jar_overlay.draw_rect(r, Color(0.88, 0.93, 0.96, 0.13), true)
-	# Sand level inside jar
-	var fill_h := r.size.y * clampf(0.12 + _jar_fill * 0.72, 0.12, 0.85)
-	var sand_r := Rect2(r.position.x + 6, r.position.y + r.size.y - fill_h, r.size.x - 12, fill_h - 4)
-	_jar_overlay.draw_rect(sand_r, Color("#D9A155", 0.82), true)
-	# Glass rim & neck
-	var neck := Rect2(r.position.x + r.size.x * 0.18, r.position.y - 14, r.size.x * 0.64, 16)
-	_jar_overlay.draw_rect(neck, Color("#E7D6BE", 0.55), true)
-	_jar_overlay.draw_rect(r, Color("#FFF3DC", 0.45), false, 3.0)
-	# Glass specular reflection streak
+	# Soft ambient shadow beneath jar
+	var shad := StyleBoxFlat.new()
+	shad.bg_color = Color(0.0, 0.0, 0.0, 0.28)
+	shad.set_corner_radius_all(34)
+	_jar_overlay.draw_style_box(shad, Rect2(r.position + Vector2(8, r.size.y - 14), Vector2(r.size.x - 16, 22)))
+
+	# Rounded glass jar body
+	var body_st := StyleBoxFlat.new()
+	body_st.bg_color = Color(0.95, 0.94, 0.90, 0.14)
+	body_st.border_color = Color("#FFF4E088")
+	body_st.set_border_width_all(3)
+	body_st.set_corner_radius_all(42)
+	_jar_overlay.draw_style_box(body_st, r)
+
+	# Warm accumulated sand mound inside jar
+	var fill_h := r.size.y * clampf(0.16 + _jar_fill * 0.66, 0.16, 0.82)
+	var sand_st := StyleBoxFlat.new()
+	sand_st.bg_color = Color("#DDA65C", 0.86)
+	sand_st.corner_radius_bottom_left = 36
+	sand_st.corner_radius_bottom_right = 36
+	sand_st.corner_radius_top_left = 14
+	sand_st.corner_radius_top_right = 14
+	_jar_overlay.draw_style_box(sand_st, Rect2(r.position.x + 8, r.position.y + r.size.y - fill_h, r.size.x - 16, fill_h - 6))
+
+	# Glass jar neck & cork rim
+	var neck_st := StyleBoxFlat.new()
+	neck_st.bg_color = Color(0.95, 0.94, 0.90, 0.28)
+	neck_st.border_color = Color("#FFF4E0AA")
+	neck_st.set_border_width_all(2)
+	neck_st.set_corner_radius_all(12)
+	_jar_overlay.draw_style_box(neck_st, Rect2(r.position.x + r.size.x * 0.22, r.position.y - 18, r.size.x * 0.56, 22))
+
+	# Dual glossy glass highlights
 	_jar_overlay.draw_line(
-		Vector2(r.position.x + 16, r.position.y + 18),
-		Vector2(r.position.x + 16, r.position.y + r.size.y - 20),
-		Color(1.0, 1.0, 1.0, 0.35), 5.0
+		Vector2(r.position.x + 22, r.position.y + 30),
+		Vector2(r.position.x + 22, r.position.y + r.size.y - 32),
+		Color(1.0, 1.0, 1.0, 0.36), 6.0, true
+	)
+	_jar_overlay.draw_line(
+		Vector2(r.position.x + r.size.x - 22, r.position.y + 38),
+		Vector2(r.position.x + r.size.x - 22, r.position.y + r.size.y - 44),
+		Color(1.0, 0.96, 0.88, 0.18), 3.5, true
 	)
 
-	# Flying sand & golden grains rising up into the jar
+	# Flying sand & gold grains
 	for f in _flying:
 		var t := float(f["t"]) / maxf(0.05, float(f["dur"]))
 		if t < 0.0 or t > 1.0:
@@ -1122,7 +1231,7 @@ func _draw_jar_and_vfx() -> void:
 		var col := Color("#FFD56B") if bool(f["gold"]) else Color("#E8B76A")
 		_jar_overlay.draw_circle(p, 7.5 if bool(f["gold"]) else 5.0, col)
 
-	# Floating +€ and combo text
+	# Floating +€ and combo popups
 	var font := ThemeDB.fallback_font
 	for fl in _floats:
 		var alpha := clampf(1.0 - float(fl["t"]) / 1.1, 0.0, 1.0)
