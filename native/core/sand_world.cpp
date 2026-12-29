@@ -358,6 +358,24 @@ int SandWorld::take_surface_grains(int max_count) {
 	return removed;
 }
 
+int SandWorld::count_grains_in_rect(float x0, float y0, float x1, float y1) const {
+	if (x1 <= x0 || y1 <= y0) return 0;
+	int cnt = 0;
+	const int cx0 = cell_x(x0), cx1 = cell_x(x1);
+	const int cy0 = cell_y(y0), cy1 = cell_y(y1);
+	for (int cy = cy0; cy <= cy1; ++cy) {
+		for (int cx = cx0; cx <= cx1; ++cx) {
+			for (int32_t j = head1_[(size_t)cy * gw_ + cx]; j >= 0; j = next1_[j]) {
+				if (x_[j] >= x0 && x_[j] <= x1 && y_[j] >= y0 && y_[j] <= y1) cnt++;
+			}
+		}
+	}
+	for (int32_t j : awake_) {
+		if (x_[j] >= x0 && x_[j] <= x1 && y_[j] >= y0 && y_[j] <= y1) cnt++;
+	}
+	return cnt;
+}
+
 void SandWorld::set_pusher(bool active, float x, float y, float radius) {
 	pusher_on_ = active;
 	pusher_x_ = x;

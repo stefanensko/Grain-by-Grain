@@ -10,6 +10,8 @@ var _sim: SandSim
 var _audio: FondoSandAudio
 var _updater: FondoUpdater
 var _tree_overlay: FondoTreeOverlay
+var _relic_chamber: FondoRelicChamber
+var _ending_parallax: FondoEndingParallax
 
 var _multimesh_node: MultiMeshInstance2D
 var _multimesh: MultiMesh
@@ -60,6 +62,10 @@ var _shown_coins: float = 0.0
 var _furnace_flare: float = 0.0
 var _fire_phase: float = 0.0
 var _machine_acc: float = 0.0
+var _pulley_timers: Array[float] = [0.0, 1.8]
+var _pulley_blocked: bool = false
+var _relic_check_timer: float = 0.0
+var _sector_relics: Array = []
 var _save_timer: float = 0.0
 var _hud_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
@@ -90,9 +96,12 @@ var _hand_count_lbl: Label
 var _hand_bar: ProgressBar
 var _tree_btn: Button
 var _tree_badge: Label
+var _relic_btn: Button
 var _zoom_btn: Button
+var _pyramid_btn: Button
 var _hint_lbl: Label
 var _stratum_lbl: Label
+var _lore_panel: PanelContainer
 var _debug_panel: PanelContainer
 var _debug_label: Label
 var _budget_btn: Button
@@ -201,8 +210,8 @@ func _setup_world_nodes() -> void:
 
 func _init_simulation() -> void:
 	var sb: Dictionary = _cfg.get("sandbox", {})
-	var seed_val := int(sb.get("default_seed", 202601))
-	var rem := maxi(0, _state.total_grains - _state.sold)
+	var seed_val := int(sb.get("default_seed", 202601)) + _state.current_sector * 9973
+	var rem := maxi(0, _state.grains_per_sector - _state.sector_sold)
 	_sim.init(rem, _world_width, seed_val, _headroom)
 	_sim.set_awake_budget(int(_awake_budgets[_budget_idx]))
 	_world_height = _sim.get_world_height()
@@ -214,6 +223,7 @@ func _init_simulation() -> void:
 
 	_shader_mat.set_shader_parameter("surface_y", _sim.get_surface_y())
 	_shader_mat.set_shader_parameter("world_height", _world_height)
+	_sector_relics = _state.get_sector_relics(_state.current_sector, _world_width, _sim.get_surface_y(), _world_height)
 	_cam_x = _world_width * 0.5
 	_cam_y = _sim.get_surface_y() + 260.0
 	_hand_grains = 0
@@ -223,6 +233,7 @@ func _init_simulation() -> void:
 	_jar_golds = 0
 	_jar_value_sum = 0.0
 	_scoop_acc = 0.0
+	_pulley_blocked = false
 	_ants.clear()
 	_moles.clear()
 	_clamp_camera()
@@ -367,6 +378,42 @@ func _setup_ui() -> void:
 	_zoom_btn.add_theme_color_override("font_color", Color("#F9D896"))
 	_zoom_btn.pressed.connect(_on_cycle_zoom)
 	root.add_child(_zoom_btn)
+
+	# Relic Chamber ("Sigillo X/8") Pill below Zoom button
+	_relic_btn = Button.new()
+	_relic_btn.text = tr("HUD_BTN_RELICS") % 0
+	_relic_btn.position = Vector2(24, _top_pad + 572)
+	_relic_btn.custom_minimum_size = Vector2(180, 72)
+	_relic_btn.add_theme_font_size_override("font_size", 23)
+	_relic_btn.add_theme_stylebox_override("normal", _pill("#2E2014E0", 36, "#E8B45E88", 2, 8))
+	_relic_btn.add_theme_stylebox_override("pressed", _pill("#4C341EEE", 36, "#FFE082", 2, 4))
+	_relic_btn.add_theme_color_override("font_color", Color("#FCE0A2"))
+	_relic_btn.pressed.connect(func():
+		_release_primary_touch()
+		_relic_chamber.open_chamber()
+	)
+	root.add_child(_relic_btn)
+
+	# Pyramid Final Assembly CTA Button (appears when Pyramid is uncovered & all 8 fragments found!)
+	_pyramid_btn = Button.new()
+	_pyramid_btn.visible = false
+	_pyramid_btn.text = tr("HUD_PYRAMID_BTN")
+	_pyramid_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_pyramid_btn.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_pyramid_btn.offset_left = 36
+	_pyramid_btn.offset_right = -36
+	_pyramid_btn.offset_top = -(_bot_pad + 340)
+	_pyramid_btn.offset_bottom = -(_bot_pad + 236)
+	_pyramid_btn.add_theme_font_size_override("font_size", 26)
+	_pyramid_btn.add_theme_stylebox_override("normal", _pill("#F4B254", 32, "#FFF2C2", 3, 14))
+	_pyramid_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 32, "#FFE082", 3, 6))
+	_pyramid_btn.add_theme_color_override("font_color", Color("#261505"))
+	_pyramid_btn.pressed.connect(func():
+		_state.ending_completed = true
+		FondoSaveManager.save_atomic(_state)
+		_ending_parallax.play_ending()
+	)
+	root.add_child(_pyramid_btn)
 
 	# Sleek Right-Edge 5-Strata Depth Minimap
 	_minimap_ctrl = Control.new()
@@ -557,6 +604,67 @@ func _setup_ui() -> void:
 	root.add_child(_tree_overlay)
 	_tree_overlay.setup(_state, theme_cfg, _top_pad, _bot_pad)
 	_tree_overlay.purchased.connect(_on_upgrade_purchased)
+
+	_relic_chamber = FondoRelicChamber.new()
+	root.add_child(_relic_chamber)
+	_relic_chamber.setup(_state, _top_pad, _bot_pad)
+
+	_ending_parallax = FondoEndingParallax.new()
+	root.add_child(_ending_parallax)
+	_ending_parallax.setup(_top_pad, _bot_pad)
+
+	# Lore Intro Modal (shown once on first launch, re-readable from Settings)
+	_lore_panel = PanelContainer.new()
+	_lore_panel.visible = not _state.lore_seen
+	_lore_panel.add_theme_stylebox_override("panel", _pill("#1E150FF6", 34, "#D9A96C", 2, 18))
+	_lore_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_lore_panel.offset_left = -410
+	_lore_panel.offset_right = 410
+	_lore_panel.offset_top = -340
+	_lore_panel.offset_bottom = 340
+	root.add_child(_lore_panel)
+
+	var lvbox := VBoxContainer.new()
+	lvbox.add_theme_constant_override("separation", 20)
+	_lore_panel.add_child(lvbox)
+
+	var ltitle := Label.new()
+	ltitle.text = tr("LORE_TITLE")
+	ltitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ltitle.add_theme_font_size_override("font_size", 38)
+	ltitle.add_theme_color_override("font_color", Color("#F9D896"))
+	lvbox.add_child(ltitle)
+
+	var lbody := Label.new()
+	lbody.text = tr("LORE_BODY")
+	lbody.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbody.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbody.add_theme_font_size_override("font_size", 25)
+	lbody.add_theme_color_override("font_color", Color("#EFE2D2"))
+	lvbox.add_child(lbody)
+
+	var lbtn := Button.new()
+	lbtn.text = tr("LORE_START")
+	lbtn.custom_minimum_size = Vector2(0, 88)
+	lbtn.add_theme_font_size_override("font_size", 30)
+	lbtn.add_theme_stylebox_override("normal", _pill("#F4B254", 30, "#FFE2A6", 2))
+	lbtn.add_theme_stylebox_override("pressed", _pill("#DC9638", 30, "#F5BE69", 2))
+	lbtn.add_theme_color_override("font_color", Color("#261505"))
+	lbtn.pressed.connect(func():
+		_lore_panel.visible = false
+		_state.lore_seen = true
+		FondoSaveManager.save_atomic(_state)
+	)
+	lvbox.add_child(lbtn)
+
+	# Debug-only quick preview of the Parallax Ending sequence
+	var end_dbg_btn := Button.new()
+	end_dbg_btn.text = "Anteprima Finale"
+	end_dbg_btn.add_theme_font_size_override("font_size", 21)
+	end_dbg_btn.add_theme_stylebox_override("normal", _pill("#4C3320", 14))
+	end_dbg_btn.add_theme_color_override("font_color", Color("#F9D896"))
+	end_dbg_btn.pressed.connect(func(): _ending_parallax.play_ending())
+	_budget_btn.get_parent().add_child(end_dbg_btn)
 
 
 func _draw_gear_icon(ctrl: Control) -> void:
@@ -910,7 +1018,7 @@ func _jar_screen_rect_at(center: Vector2) -> Rect2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _tree_overlay.visible or _settings_panel.visible or _reset_confirm_panel.visible:
+	if _tree_overlay.visible or _relic_chamber.visible or _ending_parallax.visible or _lore_panel.visible or _settings_panel.visible or _reset_confirm_panel.visible:
 		return
 	var st := _state.get_stats()
 
@@ -919,7 +1027,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.pressed:
 			_touches[idx] = event.position
 			if _touches.size() == 1:
-				# Check if user grabbed the physical Giara on the sand!
+				# 1. Check if player tapped an uncovered buried Relic Fragment!
+				var wp := _screen_to_world(event.position)
+				for rel in _sector_relics:
+					if not bool(rel["found"]) and bool(rel["uncovered"]):
+						var rpos := Vector2(float(rel["x"]), float(rel["y"]))
+						if wp.distance_to(rpos) <= float(rel["size"]) * 1.45:
+							rel["found"] = true
+							var rid := str(rel["id"])
+							_state.collect_relic(rid)
+							_audio.play_chime(true)
+							FondoHaptics.tap_gold_or_buy()
+							FondoSaveManager.save_atomic(_state)
+							_relic_chamber.open_chamber(rid)
+							return
+				# 2. Check if user grabbed the physical Giara on the sand!
 				if bool(st["has_jar"]) and _jar_grains > 0:
 					var jpos := _jar_screen_pos if _jar_screen_pos.length() > 1.0 else _jar_rest_screen_pos()
 					var hit := _jar_screen_rect_at(jpos).grow(34.0)
@@ -929,10 +1051,10 @@ func _unhandled_input(event: InputEvent) -> void:
 						_jar_screen_pos = event.position
 						FondoHaptics.tap_scoop()
 						return
-				# Otherwise start holding on the sand to scoop
+				# 3. Otherwise start holding on the sand to scoop
 				_primary_touch = idx
 				_touch_screen = event.position
-				_touch_world = _screen_to_world(event.position)
+				_touch_world = wp
 				_scoop_acc = 0.0
 			elif _touches.size() == 2:
 				_release_primary_touch()
@@ -1107,7 +1229,11 @@ func _pay_grains(n: int, money: float) -> void:
 	if actual <= 0:
 		return
 	_state.sold += actual
+	_state.sector_sold = mini(_state.grains_per_sector, _state.sector_sold + actual)
 	_state.coins += money
+	if _state.advance_sector_if_ready():
+		FondoSaveManager.save_atomic(_state)
+		_init_simulation()
 
 
 func _spawn_float(pos: Vector2, txt: String, col: Color) -> void:
@@ -1205,6 +1331,25 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 			if got > 0:
 				_pay_grains(got, float(got) * float(st["value"]))
 
+	# Side-mounted Carrucole (pulleys): stop and alert player if an uncovered relic blocks the way!
+	var p_cnt := int(st["pulleys"])
+	_pulley_blocked = false
+	if p_cnt > 0:
+		for rel in _sector_relics:
+			if not bool(rel["found"]) and bool(rel["uncovered"]):
+				_pulley_blocked = true
+				break
+		if not _pulley_blocked:
+			var ptrip := maxf(0.4, float(st["pulley_trip"]))
+			var pcap := int(st["pulley_cap"])
+			for k in range(mini(p_cnt, 2)):
+				_pulley_timers[k] += delta
+				if _pulley_timers[k] >= ptrip:
+					_pulley_timers[k] = 0.0
+					var got := _sim.take_surface_grains(pcap)
+					if got > 0:
+						_pay_grains(got, float(got) * float(st["value"]))
+
 	var mgps := float(st["machine_gps"])
 	if mgps > 0.0:
 		_machine_acc += mgps * delta
@@ -1242,7 +1387,9 @@ func _process(delta: float) -> void:
 			var surf := _sim.get_surface_y()
 			var depth_f := clampf((_touch_world.y - surf) / maxf(1.0, _world_height - surf), 0.0, 1.0)
 			var stratum := _state.get_stratum_at(depth_f)
-			var hardness := maxf(0.5, float(stratum.get("hardness", 1.0)))
+			var raw_h := maxf(0.5, float(stratum.get("hardness", 1.0)))
+			var red := float(st["hardness_red"]) + (float(st["deep_hardness_red"]) if depth_f > 0.55 else 0.0)
+			var hardness := maxf(0.5, raw_h * maxf(0.35, 1.0 - red))
 			var val_mult := float(stratum.get("value_mult", 1.0))
 			_scoop_acc += (float(st["rate"]) / hardness) * dt
 			var want := mini(cap - _hand_grains, int(floor(_scoop_acc)))
@@ -1268,6 +1415,22 @@ func _process(delta: float) -> void:
 				_smelt_hand_in_furnace(st)
 
 	_step_helpers(dt, st)
+
+	# Periodically check whether buried relics have been cleared of sand above them (real C++ query!)
+	_relic_check_timer += dt
+	if _relic_check_timer >= 0.35:
+		_relic_check_timer = 0.0
+		for rel in _sector_relics:
+			if bool(rel["found"]) or bool(rel["uncovered"]):
+				continue
+			var rx := float(rel["x"])
+			var ry := float(rel["y"])
+			var rs := float(rel["size"])
+			var above := _sim.count_grains_in_rect(rx - rs * 0.75, ry - rs * 1.9, rx + rs * 0.75, ry - rs * 0.15)
+			if above <= 8:
+				rel["uncovered"] = true
+				_audio.play_chime(true)
+				FondoHaptics.tap_gold_or_buy()
 
 	var vis_h := _get_visible_world_height()
 	var y0 := _cam_y - vis_h * 0.55 - 40.0
@@ -1322,8 +1485,9 @@ func _process(delta: float) -> void:
 
 func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	_coins_lbl.text = "%s €" % FondoGameState.format_int(int(floor(_shown_coins)))
-	var rem := maxi(0, _state.total_grains - _state.sold)
-	_left_lbl.text = tr("HUD_REMAINING") % FondoGameState.format_int(rem)
+	var rem_total := maxi(0, _state.total_grains - _state.sold)
+	var rem_sector := maxi(0, _state.grains_per_sector - _state.sector_sold)
+	_left_lbl.text = tr("HUD_REMAINING") % FondoGameState.format_int(rem_total)
 	_progress_bar.value = float(_state.sold) / float(maxi(1, _state.total_grains))
 
 	_hand_tool_lbl.text = tr(str(st["tool_name_key"]))
@@ -1331,20 +1495,38 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	_hand_count_lbl.text = tr("HUD_HAND") % [_hand_grains, cap]
 	_hand_bar.value = float(_hand_grains) / float(maxi(1, cap))
 
+	_relic_btn.text = tr("HUD_BTN_RELICS") % _state.found_relics.size()
+	_pyramid_btn.visible = _state.can_assemble_pyramid() and not _state.ending_completed
+
 	var surf := _sim.get_surface_y()
 	var cam_depth := clampf((_cam_y - surf) / maxf(1.0, _world_height - surf), 0.0, 1.0)
 	var cur_s := _state.get_stratum_at(cam_depth)
-	var bonus_pct := int(round((float(cur_s.get("value_mult", 1.0)) - 1.0) * 100.0))
-	_stratum_lbl.text = tr("HUD_STRATUM_FMT") % [tr(str(cur_s.get("name_key", "STRATUM_0"))), float(cur_s.get("hardness", 1.0)), bonus_pct]
+	_stratum_lbl.text = tr("HUD_STRATUM_FMT") % [tr(str(cur_s.get("name_key", "STRATUM_0"))), _state.current_sector + 1, float(cur_s.get("hardness", 1.0))]
 
 	var aff := _state.count_affordable()
 	_tree_badge.visible = aff > 0
 	if aff > 0:
 		_tree_badge.text = str(aff)
 
-	if rem <= 0:
+	# Priority contextual banner: Pyramid / Pulley Blocked / Sector Depth Gate / Relic Ready / Intro Hints
+	var has_uncovered := false
+	for rel in _sector_relics:
+		if not bool(rel["found"]) and bool(rel["uncovered"]):
+			has_uncovered = true
+			break
+
+	if _state.is_pyramid_uncovered() and not _state.can_assemble_pyramid():
 		_hint_lbl.visible = true
-		_hint_lbl.text = tr("HUD_LAYER_DONE")
+		_hint_lbl.text = tr("HUD_PYRAMID_NEED") % _state.found_relics.size()
+	elif _pulley_blocked:
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("HUD_PULLEY_BLOCKED")
+	elif has_uncovered:
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("HUD_RELIC_READY")
+	elif cam_depth > 0.90 and rem_sector > 0 and _state.current_sector < _state.total_sectors - 1:
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("HUD_SECTOR_LOCKED") % FondoGameState.format_int(rem_sector)
 	elif bool(st["has_jar"]) and _jar_grains > 0 and _state.sold < 250:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_HINT_JAR")
@@ -1358,7 +1540,7 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 		_hint_lbl.visible = false
 
 	if _debug_panel.visible:
-		var build_num := int(_cfg.get("app", {}).get("build_number", 5))
+		var build_num := int(_cfg.get("app", {}).get("build_number", 6))
 		_debug_label.text = "\n".join(PackedStringArray([
 			tr("DBG_FPS") % Engine.get_frames_per_second(),
 			tr("DBG_GRAINS") % [FondoGameState.format_int(int(sim_stats.get("remaining", 0))), FondoGameState.format_int(int(sim_stats.get("visible", 0))), str(int(sim_stats.get("awake", 0)))],
@@ -1370,10 +1552,8 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 
 
 func _draw() -> void:
-	# Warm deep sandstone shaft background behind grains
 	draw_rect(Rect2(0.0, 0.0, _world_width, _world_height), Color("#261B13"), true)
 
-	# Stratified 2.5D sandstone canyon side walls (tiled artwork!)
 	if _wall_tex != null:
 		var tile_w := 180.0
 		var tile_h := 240.0
@@ -1386,12 +1566,67 @@ func _draw() -> void:
 		draw_rect(Rect2(-240.0, -240.0, 240.0, _world_height + 480.0), Color("#4A3524"), true)
 		draw_rect(Rect2(_world_width, -240.0, 240.0, _world_height + 480.0), Color("#4A3524"), true)
 
+	# In Sector 5, draw the colossal Buried Pyramid emerging from the bottom of the shaft!
+	if _state.current_sector == _state.total_sectors - 1:
+		var py_base := _world_height
+		var py_top := _world_height - 340.0
+		var pts := PackedVector2Array([
+			Vector2(_world_width * 0.5, py_top),
+			Vector2(_world_width - 20.0, py_base),
+			Vector2(20.0, py_base),
+		])
+		draw_colored_polygon(pts, Color("#B98B4E"))
+		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[0]]), Color("#F9D896"), 4.0, true)
+		# Mysterious glowing circular slot waiting for the 8-piece Solar Relic!
+		draw_circle(Vector2(_world_width * 0.5, py_base - 95.0), 28.0, Color("#24170C"))
+		draw_arc(Vector2(_world_width * 0.5, py_base - 95.0), 28.0, 0.0, TAU, 24, Color("#FFE082"), 4.0, true)
+
 	draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 480.0), Color("#2B1D13"), true)
 	draw_line(Vector2(0.0, 0.0), Vector2(0.0, _world_height), Color("#1A110B", 0.75), 4.0)
 	draw_line(Vector2(_world_width, 0.0), Vector2(_world_width, _world_height), Color("#1A110B", 0.75), 4.0)
 
 
 func _draw_helpers_on_top() -> void:
+	var st := _state.get_stats()
+	var pulse := 0.5 + 0.5 * sin(_fire_phase)
+
+	# 1. Buried & Uncovered Relic Fragments in this sector
+	for rel in _sector_relics:
+		if bool(rel["found"]):
+			continue
+		var rp := Vector2(float(rel["x"]), float(rel["y"]))
+		var rs := float(rel["size"])
+		var uncov := bool(rel["uncovered"])
+		var det_boost := 0.14 * float(st["detector_lv"])
+		if uncov:
+			_helpers_node.draw_circle(rp, rs * (1.35 + 0.18 * pulse), Color("#FFE082", 0.28))
+			_helpers_node.draw_circle(rp, rs * 0.75, Color("#E8AD4E"))
+			_helpers_node.draw_arc(rp, rs * 0.75, 0.0, TAU, 20, Color("#FFF7D6"), 2.5, true)
+			_helpers_node.draw_circle(rp, rs * 0.28, Color("#FFF8DC"))
+		else:
+			# Subtle mineral shimmer beneath the sand (brighter with Rilevatore!)
+			_helpers_node.draw_circle(rp, rs * (0.95 + det_boost), Color("#F5B85C", 0.12 + det_boost))
+			_helpers_node.draw_circle(rp, rs * 0.55, Color("#8C6230", 0.55))
+
+	# 2. Side-mounted Carrucole (Pulleys on left & right rock walls with ropes & swinging buckets!)
+	var p_cnt := int(st["pulleys"])
+	var ptrip := maxf(0.4, float(st["pulley_trip"]))
+	for k in range(mini(p_cnt, 2)):
+		var px := 16.0 if k == 0 else (_world_width - 16.0)
+		var top_y := _sim.get_surface_y() - 60.0
+		var bot_y := _sim.get_surface_y() + 18.0
+		var t := clampf(_pulley_timers[k] / ptrip, 0.0, 1.0)
+		var bucket_y := lerpf(top_y, bot_y, absf(1.0 - 2.0 * t))
+		var rim_col := Color("#FF6B6B") if _pulley_blocked else Color("#F5B85C")
+		# Wheel mounted on rock wall
+		_helpers_node.draw_circle(Vector2(px, top_y), 9.0, Color("#3A2A1E"))
+		_helpers_node.draw_arc(Vector2(px, top_y), 9.0, 0.0, TAU, 16, rim_col, 2.5, true)
+		# Rope & bucket
+		_helpers_node.draw_line(Vector2(px, top_y + 9.0), Vector2(px, bucket_y), Color("#C9A87A"), 2.0, true)
+		_helpers_node.draw_rect(Rect2(Vector2(px - 7.0, bucket_y), Vector2(14.0, 11.0)), Color("#7A5230"), true)
+		_helpers_node.draw_rect(Rect2(Vector2(px - 7.0, bucket_y), Vector2(14.0, 11.0)), rim_col, false, 1.8)
+
+	# 3. Physical Ants & Moles
 	for ant in _ants:
 		var ap := Vector2(float(ant["x"]), _sim.get_surface_y() + 2.0)
 		_helpers_node.draw_circle(ap, 3.6, Color("#24150E"))

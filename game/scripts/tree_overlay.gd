@@ -1,23 +1,26 @@
 extends Control
 class_name FondoTreeOverlay
 
+## 1:1 visual implementation of the Nano Banana Upgrade Tree mockup:
+## Deep espresso dotted grid, glowing center FONDO medallion, luminous curved Bezier branches,
+## multi-layer bloom squircle cards, corner padlock badges, and Material 3 Expressive bottom detail card.
+
 signal closed
 signal purchased(node_id: String)
 
 var _state: FondoGameState
 var _theme_cfg: Dictionary = {}
 var _selected_id: String = "grani"
+var _ui_font: Font
 
-# Pan & zoom state for the tree canvas
 var _canvas_ctrl: Control
 var _pan: Vector2 = Vector2.ZERO
-var _zoom: float = 1.0
+var _zoom: float = 0.95
 var _dragging: bool = false
 var _drag_moved: bool = false
 var _drag_start_pos: Vector2 = Vector2.ZERO
 var _last_drag_pos: Vector2 = Vector2.ZERO
 
-# UI refs
 var _coins_label: Label
 var _info_name: Label
 var _info_lv: Label
@@ -25,21 +28,26 @@ var _info_desc: Label
 var _info_diff: Label
 var _buy_btn: Button
 
-const CELL_X := 172.0
-const CELL_Y := 156.0
-const NODE_HALF := 42.0
+const CELL_X := 180.0
+const CELL_Y := 162.0
+const NODE_HALF := 46.0
 const TAP_SLOP_PX := 34.0
 
 
 func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad: float) -> void:
 	_state = state
 	_theme_cfg = theme_cfg
+	_ui_font = load("res://assets/fonts/Fredoka.ttf") as Font
+	if _ui_font == null:
+		_ui_font = ThemeDB.fallback_font
+
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 
+	# Deep warm espresso backdrop matching Nano Banana mockup
 	var bg := ColorRect.new()
-	bg.color = Color("#14100D")
+	bg.color = Color("#130E0B")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
@@ -47,54 +55,62 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
 	vbox.offset_top = top_pad
 	vbox.offset_bottom = -bot_pad
-	vbox.offset_left = 22
-	vbox.offset_right = -22
+	vbox.offset_left = 24
+	vbox.offset_right = -24
 	vbox.add_theme_constant_override("separation", 14)
 	add_child(vbox)
 
-	# Header
+	# Header: Title + Subtitle | Gold Coin Pill | Chiudi Pill
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 12)
 	vbox.add_child(hdr)
 
 	var title_box := VBoxContainer.new()
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_box.add_theme_constant_override("separation", 2)
+	title_box.add_theme_constant_override("separation", 0)
 	hdr.add_child(title_box)
 
 	var title := Label.new()
 	title.text = tr("TREE_TITLE")
-	title.add_theme_font_size_override("font_size", 32)
-	title.add_theme_color_override("font_color", Color("#F7EFE6"))
+	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_color_override("font_color", Color("#FFF6EB"))
 	title_box.add_child(title)
 
+	var sub := Label.new()
+	sub.text = tr("TREE_SUBTITLE")
+	sub.add_theme_font_size_override("font_size", 20)
+	sub.add_theme_color_override("font_color", Color("#9E8D7D"))
+	title_box.add_child(sub)
+
 	var coin_pill := PanelContainer.new()
-	coin_pill.add_theme_stylebox_override("panel", _pill("#2C2217", 24, "#6E5230", 2))
+	coin_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coin_pill.add_theme_stylebox_override("panel", _pill("#2A1F14", 28, "#8A6536", 2))
 	hdr.add_child(coin_pill)
 
 	_coins_label = Label.new()
 	_coins_label.add_theme_font_size_override("font_size", 28)
-	_coins_label.add_theme_color_override("font_color", Color("#F5B85C"))
+	_coins_label.add_theme_color_override("font_color", Color("#F8C66B"))
 	coin_pill.add_child(_coins_label)
 
 	var close_btn := Button.new()
 	close_btn.text = tr("TREE_CLOSE")
-	close_btn.custom_minimum_size = Vector2(138, 72)
-	close_btn.add_theme_font_size_override("font_size", 25)
-	close_btn.add_theme_stylebox_override("normal", _pill("#2E2620", 24, "#4A3E35", 1))
-	close_btn.add_theme_stylebox_override("pressed", _pill("#3F342B", 24, "#5E4F43", 1))
-	close_btn.add_theme_color_override("font_color", Color("#F7EFE6"))
+	close_btn.custom_minimum_size = Vector2(142, 74)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close_btn.add_theme_font_size_override("font_size", 26)
+	close_btn.add_theme_stylebox_override("normal", _pill("#322923", 28, "#594A3F", 1))
+	close_btn.add_theme_stylebox_override("pressed", _pill("#45382F", 28, "#786455", 1))
+	close_btn.add_theme_color_override("font_color", Color("#FFF6EB"))
 	close_btn.pressed.connect(func():
 		visible = false
 		closed.emit()
 	)
 	hdr.add_child(close_btn)
 
-	# Tree interactive map container
+	# Full-bleed interactive tree canvas
 	var map_frame := PanelContainer.new()
 	map_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map_frame.clip_contents = true
-	map_frame.add_theme_stylebox_override("panel", _pill("#1A1410", 28, "#312720", 1))
+	map_frame.add_theme_stylebox_override("panel", _pill("#17110D", 32, "#31261E", 1))
 	vbox.add_child(map_frame)
 
 	_canvas_ctrl = Control.new()
@@ -104,7 +120,7 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 	_canvas_ctrl.gui_input.connect(_on_canvas_input)
 	map_frame.add_child(_canvas_ctrl)
 
-	# Zoom +/- floating buttons
+	# Zoom controls floating top-left
 	var zbox := HBoxContainer.new()
 	zbox.position = Vector2(18, 18)
 	zbox.add_theme_constant_override("separation", 10)
@@ -114,23 +130,23 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 		zb.text = pair[0]
 		zb.custom_minimum_size = Vector2(68, 68)
 		zb.add_theme_font_size_override("font_size", 32)
-		zb.add_theme_stylebox_override("normal", _pill("#2C241ED8", 20, "#4B3E34", 1))
-		zb.add_theme_stylebox_override("pressed", _pill("#3F332A", 20, "#665547", 1))
-		zb.add_theme_color_override("font_color", Color("#F7EFE6"))
+		zb.add_theme_stylebox_override("normal", _pill("#2C221BD8", 22, "#594739", 1))
+		zb.add_theme_stylebox_override("pressed", _pill("#453529", 22, "#8A6D54", 1))
+		zb.add_theme_color_override("font_color", Color("#FFF6EB"))
 		var fac: float = pair[1]
 		zb.pressed.connect(func():
-			_zoom = clampf(_zoom * fac, 0.55, 1.50)
+			_zoom = clampf(_zoom * fac, 0.50, 1.45)
 			_canvas_ctrl.queue_redraw()
 		)
 		zbox.add_child(zb)
 
-	# Bottom Material 3 Expressive Info Card
+	# Bottom Material 3 Expressive Info Card matching Nano Banana mockup
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _pill("#241D18", 30, "#473A30", 2))
+	card.add_theme_stylebox_override("panel", _pill("#231B15", 34, "#4C3C2F", 2))
 	vbox.add_child(card)
 
 	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 10)
+	cv.add_theme_constant_override("separation", 12)
 	card.add_child(cv)
 
 	var row1 := HBoxContainer.new()
@@ -138,39 +154,39 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 
 	_info_name = Label.new()
 	_info_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_info_name.add_theme_font_size_override("font_size", 30)
-	_info_name.add_theme_color_override("font_color", Color("#F7EFE6"))
+	_info_name.add_theme_font_size_override("font_size", 34)
+	_info_name.add_theme_color_override("font_color", Color("#FFF6EB"))
 	row1.add_child(_info_name)
 
 	var lv_pill := PanelContainer.new()
-	lv_pill.add_theme_stylebox_override("panel", _pill("#32271D", 16, "#6B5235", 1))
+	lv_pill.add_theme_stylebox_override("panel", _pill("#382A1D", 18, "#826139", 1))
 	row1.add_child(lv_pill)
 
 	_info_lv = Label.new()
-	_info_lv.add_theme_font_size_override("font_size", 22)
-	_info_lv.add_theme_color_override("font_color", Color("#F0B45A"))
+	_info_lv.add_theme_font_size_override("font_size", 24)
+	_info_lv.add_theme_color_override("font_color", Color("#F8C66B"))
 	lv_pill.add_child(_info_lv)
 
 	_info_desc = Label.new()
 	_info_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info_desc.add_theme_font_size_override("font_size", 23)
-	_info_desc.add_theme_color_override("font_color", Color("#C9BAAA"))
+	_info_desc.add_theme_font_size_override("font_size", 24)
+	_info_desc.add_theme_color_override("font_color", Color("#D2C2B0"))
 	cv.add_child(_info_desc)
 
 	var diff_row := HBoxContainer.new()
 	cv.add_child(diff_row)
 	var diff_pill := PanelContainer.new()
-	diff_pill.add_theme_stylebox_override("panel", _pill("#36281A", 14, "#705330", 1))
+	diff_pill.add_theme_stylebox_override("panel", _pill("#3D2B18", 16, "#8F6734", 1))
 	diff_row.add_child(diff_pill)
 
 	_info_diff = Label.new()
-	_info_diff.add_theme_font_size_override("font_size", 24)
-	_info_diff.add_theme_color_override("font_color", Color("#F5BE69"))
+	_info_diff.add_theme_font_size_override("font_size", 25)
+	_info_diff.add_theme_color_override("font_color", Color("#FAD07E"))
 	diff_pill.add_child(_info_diff)
 
 	_buy_btn = Button.new()
-	_buy_btn.custom_minimum_size = Vector2(0, 88)
-	_buy_btn.add_theme_font_size_override("font_size", 28)
+	_buy_btn.custom_minimum_size = Vector2(0, 92)
+	_buy_btn.add_theme_font_size_override("font_size", 30)
 	_buy_btn.pressed.connect(_on_buy_pressed)
 	cv.add_child(_buy_btn)
 
@@ -182,8 +198,8 @@ func _pill(hex: String, radius: int, border_hex: String = "", border_w: int = 0)
 	if border_w > 0 and not border_hex.is_empty():
 		st.border_color = Color(border_hex)
 		st.set_border_width_all(border_w)
-	st.content_margin_left = 18
-	st.content_margin_right = 18
+	st.content_margin_left = 20
+	st.content_margin_right = 20
 	st.content_margin_top = 12
 	st.content_margin_bottom = 12
 	return st
@@ -191,7 +207,6 @@ func _pill(hex: String, radius: int, border_hex: String = "", border_w: int = 0)
 
 func open_tree() -> void:
 	visible = true
-	# Smart auto-selection: first affordable node, else first unlocked non-maxed node
 	var pick := ""
 	for n in _state.nodes:
 		var nid := str(n["id"])
@@ -207,7 +222,7 @@ func open_tree() -> void:
 	if not pick.is_empty():
 		_selected_id = pick
 	if _pan == Vector2.ZERO:
-		_pan = Vector2(0.0, 60.0)
+		_pan = Vector2(0.0, 50.0)
 	refresh()
 
 
@@ -227,15 +242,14 @@ func _node_screen_pos(n: Dictionary) -> Vector2:
 
 func _draw_curved_edge(p0: Vector2, p1: Vector2, col: Color, width: float) -> void:
 	var pts := PackedVector2Array()
-	var mid_y := (p0.y + p1.y) * 0.5
-	var c0 := Vector2(p0.x, mid_y)
-	var c1 := Vector2(p1.x, mid_y)
-	if absf(p0.y - p1.y) < 10.0:
-		var mid_x := (p0.x + p1.x) * 0.5
-		c0 = Vector2(mid_x, p0.y)
-		c1 = Vector2(mid_x, p1.y)
-	for i in range(13):
-		var t := float(i) / 12.0
+	var c0 := Vector2(p0.x, (p0.y + p1.y) * 0.5)
+	var c1 := Vector2(p1.x, (p0.y + p1.y) * 0.5)
+	if absf(p0.y - p1.y) < 12.0:
+		var mx := (p0.x + p1.x) * 0.5
+		c0 = Vector2(mx, p0.y)
+		c1 = Vector2(mx, p1.y)
+	for i in range(15):
+		var t := float(i) / 14.0
 		var u := 1.0 - t
 		var pt := u * u * u * p0 + 3.0 * u * u * t * c0 + 3.0 * u * t * t * c1 + t * t * t * p1
 		pts.append(pt)
@@ -245,24 +259,21 @@ func _draw_curved_edge(p0: Vector2, p1: Vector2, col: Color, width: float) -> vo
 func _draw_tree() -> void:
 	if _state == null:
 		return
-	var font: Font = load("res://assets/fonts/Fredoka.ttf") as Font
-	if font == null:
-		font = ThemeDB.fallback_font
 	var sz := _canvas_ctrl.size
 
-	# Subtle dot grid background
-	var step := 44.0 * _zoom
+	# Dotted warm-espresso background grid
+	var step := 42.0 * _zoom
 	var ox := fmod(_pan.x + sz.x * 0.5, step)
 	var oy := fmod(_pan.y + sz.y * 0.5, step)
 	var gx := ox
 	while gx < sz.x:
 		var gy := oy
 		while gy < sz.y:
-			_canvas_ctrl.draw_circle(Vector2(gx, gy), 1.8, Color("#2E251E"))
+			_canvas_ctrl.draw_circle(Vector2(gx, gy), 1.8, Color("#2E231B"))
 			gy += step
 		gx += step
 
-	# Draw curved glowing branch edges
+	# Curved luminous branches
 	for n in _state.nodes:
 		var pid := str(n.get("parent", ""))
 		if pid.is_empty() or not _state.nodes_by_id.has(pid):
@@ -270,89 +281,104 @@ func _draw_tree() -> void:
 		var p_node: Dictionary = _state.nodes_by_id[pid]
 		var p0 := _node_screen_pos(p_node)
 		var p1 := _node_screen_pos(n)
-		var b_hex := str(_state.branches.get(str(n["branch"]), {}).get("color", "#F0AD52"))
+		var b_hex := str(_state.branches.get(str(n["branch"]), {}).get("color", "#F5B85C"))
 		var owned := _state.lv(str(n["id"])) > 0
 		var unl := _state.is_unlocked(str(n["id"]))
 		if owned:
-			_draw_curved_edge(p0, p1, Color(b_hex, 0.22), 14.0 * _zoom)
-			_draw_curved_edge(p0, p1, Color(b_hex, 0.95), 5.5 * _zoom)
+			_draw_curved_edge(p0, p1, Color(b_hex, 0.16), 20.0 * _zoom)
+			_draw_curved_edge(p0, p1, Color(b_hex, 0.35), 11.0 * _zoom)
+			_draw_curved_edge(p0, p1, Color(b_hex, 0.96), 5.0 * _zoom)
 		elif unl:
-			_draw_curved_edge(p0, p1, Color(b_hex, 0.40), 4.0 * _zoom)
+			_draw_curved_edge(p0, p1, Color(b_hex, 0.42), 4.0 * _zoom)
 		else:
-			_draw_curved_edge(p0, p1, Color("#3B312A", 0.55), 3.0 * _zoom)
+			_draw_curved_edge(p0, p1, Color("#3B3028", 0.55), 3.0 * _zoom)
 
-	# Draw tactile squircle nodes with custom vector icons
+	# Squircle nodes with multi-layer bloom matching Nano Banana mockup
 	for n in _state.nodes:
 		var nid := str(n["id"])
 		var pos := _node_screen_pos(n)
-		var h := NODE_HALF * _zoom
-		var b_hex := str(_state.branches.get(str(n["branch"]), {}).get("color", "#F0AD52"))
+		var is_root := nid == "mano"
+		var h := (NODE_HALF * (1.16 if is_root else 1.0)) * _zoom
+		var b_hex := str(_state.branches.get(str(n["branch"]), {}).get("color", "#F5B85C"))
 		var bcol := Color(b_hex)
 		var cur_lv := _state.lv(nid)
 		var max_lv := int(n["max_level"])
 		var unl := _state.is_unlocked(nid)
 		var aff := _state.can_buy(nid)
 
-		var fill := Color("#231C17")
-		var border := Color("#453930")
-		var fg := Color("#8A7C6F")
-		if aff:
-			fill = Color(bcol.r * 0.28, bcol.g * 0.28, bcol.b * 0.28, 1.0)
-			border = bcol
-			fg = bcol.lightened(0.25)
-		elif cur_lv >= max_lv:
-			fill = Color("#31271F")
-			border = bcol
-			fg = bcol
+		var fill := Color("#1E1712")
+		var border := Color("#46392F")
+		var fg := Color("#7D6F63")
+		if is_root:
+			fill = Color("#3D2B19")
+			border = Color("#F5C16C")
+			fg = Color("#FFE3A8")
+		elif aff:
+			fill = Color(bcol.r * 0.25, bcol.g * 0.25, bcol.b * 0.25, 1.0)
+			border = bcol.lightened(0.22)
+			fg = bcol.lightened(0.32)
 		elif cur_lv > 0:
-			fill = Color("#2A221B")
+			fill = Color(bcol.r * 0.16, bcol.g * 0.16, bcol.b * 0.16, 1.0)
 			border = bcol
-			fg = bcol
+			fg = bcol.lightened(0.15)
 		elif unl:
-			fill = Color("#211A15")
-			border = Color(b_hex, 0.55)
-			fg = Color("#D8C9B8")
+			fill = Color("#211A14")
+			border = Color(b_hex, 0.58)
+			fg = Color("#E5D6C5")
 		else:
-			fill = Color("#1B1512")
-			border = Color("#362D27")
-			fg = Color("#5B5046")
+			fill = Color("#19130F")
+			border = Color("#352B24")
+			fg = Color("#574C43")
 
-		# Outer glow for affordable or selected node
-		if aff or nid == _selected_id:
-			var glow_st := StyleBoxFlat.new()
-			glow_st.bg_color = Color(bcol, 0.26 if nid == _selected_id else 0.16)
-			glow_st.set_corner_radius_all(int(round(24.0 * _zoom)))
-			var pad := 10.0 * _zoom if nid == _selected_id else 7.0 * _zoom
-			_canvas_ctrl.draw_style_box(glow_st, Rect2(pos - Vector2(h + pad, h + pad), Vector2((h + pad) * 2.0, (h + pad) * 2.0)))
+		# Layered soft outer neon bloom
+		if is_root or aff or cur_lv > 0 or nid == _selected_id:
+			var bloom_a := 0.22 if (aff or nid == _selected_id) else 0.11
+			for layer in [14.0, 7.0]:
+				var gs := StyleBoxFlat.new()
+				gs.bg_color = Color(bcol, bloom_a * (0.5 if layer > 10.0 else 1.0))
+				gs.set_corner_radius_all(int(round(26.0 * _zoom)))
+				var pad: float = layer * _zoom
+				_canvas_ctrl.draw_style_box(gs, Rect2(pos - Vector2(h + pad, h + pad), Vector2((h + pad) * 2.0, (h + pad) * 2.0)))
 
 		var node_st := StyleBoxFlat.new()
 		node_st.bg_color = fill
-		node_st.border_color = Color("#FFF4E0") if nid == _selected_id else border
-		node_st.set_border_width_all(maxi(2, int(round((3.5 if (aff or nid == _selected_id) else 2.2) * _zoom))))
-		node_st.set_corner_radius_all(int(round(20.0 * _zoom)))
+		node_st.border_color = Color("#FFF6E6") if nid == _selected_id else border
+		node_st.set_border_width_all(maxi(2, int(round((3.8 if (aff or nid == _selected_id or is_root) else 2.4) * _zoom))))
+		node_st.set_corner_radius_all(int(round(24.0 * _zoom)))
 		_canvas_ctrl.draw_style_box(node_st, Rect2(pos - Vector2(h, h), Vector2(h * 2.0, h * 2.0)))
 
-		# Custom vector icon (zero emojis!)
-		_draw_vector_icon(pos, 18.0 * _zoom, str(n.get("icon", "")), fg, unl)
+		if is_root:
+			# Center FONDO solar medallion matching mockup!
+			_canvas_ctrl.draw_arc(pos + Vector2(0, -10.0 * _zoom), 16.0 * _zoom, 0.0, TAU, 20, fg, 3.0 * _zoom, true)
+			_canvas_ctrl.draw_circle(pos + Vector2(0, -10.0 * _zoom), 6.0 * _zoom, fg)
+			var fsz := maxi(13, int(round(17.0 * _zoom)))
+			var tsz := _ui_font.get_string_size("FONDO", HORIZONTAL_ALIGNMENT_CENTER, -1, fsz)
+			_canvas_ctrl.draw_string(_ui_font, pos + Vector2(-tsz.x * 0.5, 28.0 * _zoom), "FONDO", HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, fg)
+		else:
+			_draw_vector_icon(pos + Vector2(0, -4.0 * _zoom), 20.0 * _zoom, str(n.get("icon", "")), fg, unl)
+			# Level pill tag cleanly docked at bottom of card
+			var lv_txt := "Liv. %d/%d" % [cur_lv, max_lv]
+			var bsize := maxi(11, int(round(14.0 * _zoom)))
+			var lsz := _ui_font.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, bsize)
+			var bp := pos + Vector2(0, h + 10.0 * _zoom)
+			var pill_st := StyleBoxFlat.new()
+			pill_st.bg_color = bcol if (aff or cur_lv > 0) else Color("#241C16")
+			pill_st.set_corner_radius_all(int(round(10.0 * _zoom)))
+			_canvas_ctrl.draw_style_box(pill_st, Rect2(bp - Vector2(lsz.x * 0.5 + 10.0, bsize * 0.72), Vector2(lsz.x + 20.0, bsize + 7.0)))
+			var lcol := Color("#1E1306") if (aff or cur_lv > 0) else Color("#9C8E80")
+			_canvas_ctrl.draw_string(_ui_font, bp + Vector2(-lsz.x * 0.5, bsize * 0.24), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, bsize, lcol)
 
-		# Level pill below node
-		var lv_txt := "Liv. %d/%d" % [cur_lv, max_lv] if max_lv > 1 else ("OK" if cur_lv > 0 else "0/1")
-		var bsize := maxi(12, int(round(15.0 * _zoom)))
-		var lsz := font.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, bsize)
-		var bp := pos + Vector2(0, h + 11.0 * _zoom)
-		var pill_st := StyleBoxFlat.new()
-		pill_st.bg_color = Color(bcol, 0.92) if (aff or cur_lv > 0) else Color("#241D18")
-		pill_st.set_corner_radius_all(int(round(9.0 * _zoom)))
-		var pr := Rect2(bp - Vector2(lsz.x * 0.5 + 9.0, bsize * 0.72), Vector2(lsz.x + 18.0, bsize + 7.0))
-		_canvas_ctrl.draw_style_box(pill_st, pr)
-		var lcol := Color("#1C1308") if (aff or cur_lv > 0) else Color("#9C8E80")
-		_canvas_ctrl.draw_string(font, bp + Vector2(-lsz.x * 0.5, bsize * 0.25), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, bsize, lcol)
+			# Small corner padlock badge on locked nodes
+			if not unl:
+				var lp := pos + Vector2(h - 6.0 * _zoom, -h + 6.0 * _zoom)
+				_canvas_ctrl.draw_circle(lp, 12.0 * _zoom, Color("#2E251F"))
+				_canvas_ctrl.draw_rect(Rect2(lp + Vector2(-5.0 * _zoom, -2.0 * _zoom), Vector2(10.0 * _zoom, 8.0 * _zoom)), Color("#8E7E70"), true)
+				_canvas_ctrl.draw_arc(lp + Vector2(0, -3.0 * _zoom), 4.0 * _zoom, PI, TAU, 10, Color("#8E7E70"), 2.0 * _zoom, true)
 
 
 func _draw_vector_icon(c: Vector2, r: float, icon: String, col: Color, unlocked: bool) -> void:
-	var w := maxf(2.0, r * 0.14)
+	var w := maxf(2.2, r * 0.14)
 	if not unlocked:
-		# Crisp padlock icon
 		_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.25), r * 0.36, PI, TAU, 12, col, w, true)
 		_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.52, -r * 0.15), Vector2(r * 1.04, r * 0.85)), col, false, w)
 		_canvas_ctrl.draw_circle(c + Vector2(0, r * 0.25), r * 0.12, col)
@@ -366,6 +392,12 @@ func _draw_vector_icon(c: Vector2, r: float, icon: String, col: Color, unlocked:
 			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.34, -r * 0.72), Vector2(r * 0.68, r * 0.24)), col, false, w)
 			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.50, -r * 0.42), Vector2(r * 1.0, r * 1.12)), col, false, w)
 			_canvas_ctrl.draw_line(c + Vector2(-r * 0.46, r * 0.25), c + Vector2(r * 0.46, r * 0.25), col, w, true)
+		"pulley":
+			_canvas_ctrl.draw_arc(c + Vector2(0, -r * 0.35), r * 0.35, 0.0, TAU, 16, col, w, true)
+			_canvas_ctrl.draw_circle(c + Vector2(0, -r * 0.35), r * 0.10, col)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.35, -r * 0.35), c + Vector2(-r * 0.35, r * 0.55), col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(r * 0.35, -r * 0.35), c + Vector2(r * 0.35, r * 0.30), col, w, true)
+			_canvas_ctrl.draw_rect(Rect2(c + Vector2(-r * 0.55, r * 0.35), Vector2(r * 0.42, r * 0.38)), col, false, w)
 		"grain":
 			_canvas_ctrl.draw_circle(c + Vector2(-r * 0.35, r * 0.25), r * 0.25, col)
 			_canvas_ctrl.draw_circle(c + Vector2(r * 0.38, r * 0.18), r * 0.22, col)
@@ -443,22 +475,22 @@ func _on_canvas_input(event: InputEvent) -> void:
 			_drag_moved = true
 		var delta: Vector2 = event.position - _last_drag_pos
 		_pan += delta
-		_pan = _pan.clamp(Vector2(-780, -980), Vector2(780, 980))
+		_pan = _pan.clamp(Vector2(-820, -1040), Vector2(820, 1040))
 		_last_drag_pos = event.position
 		_canvas_ctrl.queue_redraw()
 		_canvas_ctrl.accept_event()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_zoom = clampf(_zoom * 1.12, 0.55, 1.50)
+			_zoom = clampf(_zoom * 1.12, 0.50, 1.45)
 			_canvas_ctrl.queue_redraw()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_zoom = clampf(_zoom * 0.88, 0.55, 1.50)
+			_zoom = clampf(_zoom * 0.88, 0.50, 1.45)
 			_canvas_ctrl.queue_redraw()
 
 
 func _try_select_at(pos: Vector2) -> void:
 	var best_id := ""
-	var best_d := NODE_HALF * 1.75 * _zoom
+	var best_d := NODE_HALF * 1.85 * _zoom
 	for n in _state.nodes:
 		var d := pos.distance_to(_node_screen_pos(n))
 		if d < best_d:
@@ -492,13 +524,13 @@ func _update_info_card() -> void:
 	if _state.is_maxed(_selected_id):
 		_buy_btn.text = tr("TREE_MAXED")
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 24))
+		_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 28))
 		_buy_btn.add_theme_color_override("font_disabled_color", Color("#8F8275"))
 	elif not _state.is_unlocked(_selected_id):
 		var pname := tr(str(_state.nodes_by_id[str(n["parent"])]["name_key"]))
 		_buy_btn.text = tr("TREE_LOCKED") % pname
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#261F1A", 24))
+		_buy_btn.add_theme_stylebox_override("disabled", _pill("#261F1A", 28))
 		_buy_btn.add_theme_color_override("font_disabled_color", Color("#7C7064"))
 	else:
 		var cost := _state.cost_of(_selected_id)
@@ -506,11 +538,11 @@ func _update_info_card() -> void:
 		var can := _state.can_buy(_selected_id)
 		_buy_btn.disabled = not can
 		if can:
-			_buy_btn.add_theme_stylebox_override("normal", _pill("#F0AD52", 26))
-			_buy_btn.add_theme_stylebox_override("pressed", _pill("#D9943A", 26))
-			_buy_btn.add_theme_color_override("font_color", Color("#221406"))
+			_buy_btn.add_theme_stylebox_override("normal", _pill("#F4B254", 30, "#FFE2A6", 2))
+			_buy_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 30, "#F5BE69", 2))
+			_buy_btn.add_theme_color_override("font_color", Color("#261505"))
 		else:
-			_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 24))
+			_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 28))
 			_buy_btn.add_theme_color_override("font_disabled_color", Color("#988B7D"))
 
 

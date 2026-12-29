@@ -22,6 +22,7 @@ void SandSim::discard_held() { world_.discard_held(); }
 int64_t SandSim::get_held_id() const { return world_.held_id(); }
 int SandSim::scoop_at(Vector2 pos, float radius, int max_count) { return world_.scoop_at(pos.x, pos.y, radius, max_count); }
 int SandSim::take_surface_grains(int max_count) { return world_.take_surface_grains(max_count); }
+int SandSim::count_grains_in_rect(float x0, float y0, float x1, float y1) const { return world_.count_grains_in_rect(x0, y0, x1, y1); }
 int64_t SandSim::get_remaining_count() const { return world_.remaining_count(); }
 void SandSim::set_pusher(bool active, Vector2 pos, float radius) { world_.set_pusher(active, pos.x, pos.y, radius); }
 void SandSim::set_awake_budget(int budget) { const_cast<fondo::SandParams &>(world_.params()).awake_budget = budget; }
@@ -80,6 +81,7 @@ void SandSim::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_held_id"), &SandSim::get_held_id);
 	ClassDB::bind_method(D_METHOD("scoop_at", "pos", "radius", "max_count"), &SandSim::scoop_at);
 	ClassDB::bind_method(D_METHOD("take_surface_grains", "max_count"), &SandSim::take_surface_grains);
+	ClassDB::bind_method(D_METHOD("count_grains_in_rect", "x0", "y0", "x1", "y1"), &SandSim::count_grains_in_rect);
 	ClassDB::bind_method(D_METHOD("get_remaining_count"), &SandSim::get_remaining_count);
 	ClassDB::bind_method(D_METHOD("set_pusher", "active", "pos", "radius"), &SandSim::set_pusher);
 	ClassDB::bind_method(D_METHOD("set_awake_budget", "budget"), &SandSim::set_awake_budget);

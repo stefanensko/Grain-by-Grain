@@ -1,12 +1,12 @@
 keys,it
 APP_TITLE,FONDO
-LAYER_SAND,Strato 1 — Sabbia
+LAYER_SAND,La Piramide Sepolta
 STRATUM_0,Sabbia dorata
 STRATUM_1,Ocra compatta
 STRATUM_2,Arenaria rossa
 STRATUM_3,Terracotta rosa
 STRATUM_4,Basalto profondo
-HUD_STRATUM_FMT,%s • Durezza %.1f× • +%d%% €
+HUD_STRATUM_FMT,%s • Settore %d/5 • Durezza %.1f×
 TOOL_FINGER,Dito
 TOOL_SPOON,Cucchiaino
 TOOL_TROWEL,Paletta
@@ -21,28 +21,46 @@ BRANCH_ARCH,Archeologo
 HUD_REMAINING,%s granelli rimasti
 HUD_HAND,%d / %d
 HUD_BTN_TREE,Albero
+HUD_BTN_RELICS,Sigillo %d/8
 HUD_BTN_SETTINGS,Opzioni
 HUD_HINT_START,"Tieni premuto sulla sabbia per raccogliere, poi solleva per fondere nella Fornace."
 HUD_HINT_JAR,"Riempi la Giara sulla sabbia, poi trascinala su nella Fornace per svuotarla!"
 HUD_HINT_SCROLL,"Pizzica con due dita per zoomare o trascina la barra a destra per scendere."
 HUD_FURNACE_DROP,Rilascia nella Fornace!
 HUD_SERIES,serie ×%d
-HUD_LAYER_DONE,Strato 1 completato! Hai raccolto 1.000.000 di granelli.
-TREE_TITLE,Albero dei potenziamenti
+HUD_SECTOR_LOCKED,"Svuota prima gli strati superiori! Restano %s granelli in questo settore."
+HUD_PULLEY_BLOCKED,"Carrucola bloccata da una Reliquia! Libera la sabbia sopra di essa."
+HUD_RELIC_READY,Reliquia scoperta! Tocca per estrarre
+HUD_PYRAMID_BTN,Componi la Reliquia e inseriscila nella strana fessura
+HUD_PYRAMID_NEED,"Piramide scoperta! Trova tutti gli 8 frammenti del Sigillo (%d/8) per aprirla."
+LORE_TITLE,La Piramide Sepolta
+LORE_BODY,"Sotto milioni di granelli di sabbia giace una Piramide dimenticata dal tempo.\n\nLa sua porta si apre solo ricomponendo il Sigillo del Sole, spezzato in 8 frammenti sepolti a diverse profondità.\n\nScava, fondi la sabbia nella Fornace, costruisci carrucole e aiutanti, e riporta alla luce il segreto del Fondo."
+LORE_START,Inizia a scavare
+RELIC_CHAMBER_TITLE,Il Sigillo della Piramide
+RELIC_FOUND_TITLE,Frammento Ritrovato!
+RELIC_MISSING,Frammento ancora sepolto negli strati profondi...
+RELIC_POWER_PREFIX,Potere permanente:
+RELIC_CLOSE,Chiudi
+END_1,"Dopo milioni di granelli rimossi, la Grande Piramide emerge finalmente dal silenzio del deserto. Alla sua base brilla una strana fessura circolare."
+END_2,"Gli otto frammenti del Sigillo si uniscono in un solo disco d'oro. Appena lo inserisci nella fessura, la pietra millenaria si risveglia in un fascio di luce."
+END_3,"Le porte d'oro si spalancano su un cielo infinito: il pozzo era la metà superiore di un'antica clessidra. Hai liberato il Fondo."
+END_FREE_MODE,Continua in Modalità Libera
+TREE_TITLE,Potenziamenti
+TREE_SUBTITLE,Albero dei potenziamenti
 TREE_CLOSE,Chiudi
 TREE_LV,Liv. %d / %d
 TREE_MAXED,Al massimo
 TREE_LOCKED,Sblocca prima: %s
 TREE_BUY,Compra — %s €
-TREE_BEFORE_AFTER,%s → %s
 SET_TITLE,Impostazioni
 SET_AUDIO,Suono sabbia
 SET_HAPTICS,Vibrazione
 SET_REDUCED_MOTION,Riduci movimenti
 SET_GRAVITY,Gravità
 SET_DEBUG,Pannello debug
+SET_LORE,Rileggi la storia
 SET_RESET,Ricomincia partita
-SET_RESET_CONFIRM,"Sei sicuro? Azzererà monete, potenziamenti e sabbia dello Strato 1."
+SET_RESET_CONFIRM,"Sei sicuro? Azzererà monete, potenziamenti, frammenti e sabbia."
 SET_CANCEL,Annulla
 SET_CONFIRM,Conferma
 SET_ON,Attivo
@@ -53,7 +71,7 @@ GRAVITY_LEFT,Sinistra
 GRAVITY_RIGHT,Destra
 GRAVITY_UP,Su
 DBG_FPS,FPS: %d
-DBG_GRAINS,Granelli: %s tot | %s vis | %s attivi
+DBG_GRAINS,Settore: %s | Vis: %s | Attivi: %s
 DBG_SIM,Sim: %.2f ms (coda: %d)
 DBG_MEM,Memoria fisica: %.1f MB
 DBG_GRAVITY,"Gravità: (%.0f, %.0f)"
@@ -67,19 +85,19 @@ UPD_BTN_INSTALL,Installa
 UPD_ERROR,Aggiornamento non riuscito: %s
 UPD_UP_TO_DATE,App aggiornata (Build #%d)
 N_MANO_NAME,La tua mano
-N_MANO_DESC,"Tocca, raccogli, solleva. Tutto parte da un solo granello."
+N_MANO_DESC,"Tocca, raccogli, fondi nella Fornace. Tutto parte da un solo granello."
 N_GIARA_NAME,Giara di vetro
 N_GIARA_DESC,"Si posa sulla sabbia e raccoglie i granelli al posto tuo. Trascinala nella Fornace per svuotarla!"
 N_GRANI_NAME,Più granelli
 N_GRANI_DESC,Porti un granello in più a ogni livello.
 N_T1_NAME,Cucchiaino
-N_T1_DESC,Nuovo attrezzo: raccogli fino a 10 granelli per volta.
+N_T1_DESC,Nuovo attrezzo: bacino più ampio, raccogli fino a 12 granelli per volta.
 N_T2_NAME,Paletta
-N_T2_DESC,Raccogli fino a 50 granelli con una spinta più ampia.
+N_T2_DESC,Raccogli fino a 60 granelli con un raggio di scavo molto più grande.
 N_T3_NAME,Pala
-N_T3_DESC,Raccogli fino a 250 granelli per volta.
+N_T3_DESC,Raccogli fino a 280 granelli per volta negli strati più duri.
 N_T4_NAME,Secchio
-N_T4_DESC,Raccogli fino a 1.000 granelli per volta.
+N_T4_DESC,Raccogli fino a 1.200 granelli per volta.
 N_T5_NAME,Carriola
 N_T5_DESC,Raccogli fino a 5.000 granelli per volta.
 N_MANICO_NAME,Manico lungo
@@ -87,11 +105,11 @@ N_MANICO_DESC,+20% di capienza della mano a ogni livello.
 N_SVELTE_NAME,Dita svelte
 N_SVELTE_DESC,Raccogli il 15% più in fretta a ogni livello.
 N_AUTO_NAME,Lancio automatico
-N_AUTO_DESC,A mano piena i granelli partono da soli verso il barattolo.
+N_AUTO_DESC,A mano piena i granelli partono da soli verso la Giara o la Fornace.
 N_FIONDA_NAME,Fionda
 N_FIONDA_DESC,I lanci sono più rapidi del 20% a livello.
 N_SERIE_NAME,Serie
-N_SERIE_DESC,Lanci ravvicinati a mano piena: fino a +12% incasso per livello.
+N_SERIE_DESC,Fornaciate ravvicinate a pieno carico: fino a +12% incasso per livello.
 N_SETACCIO_NAME,Setaccio
 N_SETACCIO_DESC,Ogni granello vale +0,25 € in più a livello.
 N_ORO_NAME,Granelli d'oro
@@ -99,7 +117,7 @@ N_ORO_DESC,Probabilità di trovare un granello d'oro (+2% per livello).
 N_PEPITA_NAME,Pepite
 N_PEPITA_DESC,L'oro vale ancora di più (+5× per livello).
 N_FORMICA_NAME,Formica
-N_FORMICA_DESC,Una formica fisica che cammina sulla sabbia e porta granelli al barattolo.
+N_FORMICA_DESC,Una formica fisica che cammina sulla sabbia e porta granelli alla Fornace.
 N_ZAMPE_NAME,Zampe veloci
 N_ZAMPE_DESC,Le formiche camminano il 25% più veloci a livello.
 N_ZAINO_NAME,Zainetto
@@ -108,15 +126,45 @@ N_TALPA_NAME,Talpa
 N_TALPA_DESC,Una talpa fisica che scava nella sabbia e provoca frane reali.
 N_ARTIGLI_NAME,Artigli
 N_ARTIGLI_DESC,Le talpe scavano il 45% più in fretta a livello.
+N_CARRUCOLA_NAME,Carrucola laterale
+N_CARRUCOLA_DESC,"Si fissa alla parete del pozzo ed estrae sabbia in automatico. Si ferma se incontra una Reliquia!"
+N_CARR_VEL_NAME,Argano rapido
+N_CARR_VEL_DESC,Aumenta del 35% la velocità di salita e discesa delle carrucole.
+N_CARR_SEC_NAME,Secchi profondi
+N_CARR_SEC_DESC,Aumenta del 50% la sabbia trasportata da ogni secchio della carrucola.
 N_NASTRO_NAME,Nastro trasportatore
-N_NASTRO_DESC,Trasporta sabbia in continuo anche fuori schermo (+14 granelli/s).
+N_NASTRO_DESC,Trasporta sabbia in continuo anche fuori schermo (+24 granelli/s).
 N_POMPA_NAME,Pompa a sabbia
-N_POMPA_DESC,Aspira sabbia dal pozzo senza sosta (+36 granelli/s).
+N_POMPA_DESC,Aspira sabbia dal pozzo senza sosta (+65 granelli/s).
 N_ESCAVATORE_NAME,Escavatore
-N_ESCAVATORE_DESC,Macchina pesante automatica (+85 granelli/s).
+N_ESCAVATORE_DESC,Macchina pesante automatica (+165 granelli/s).
 N_PENNELLO_NAME,Pennello
-N_PENNELLO_DESC,Libera i reperti sepolti il 25% più in fretta (attivo da Tappa 3).
+N_PENNELLO_DESC,Allarga l'area di pulizia attorno alle reliquie sepolte (+25% a livello).
 N_RILEVATORE_NAME,Rilevatore
-N_RILEVATORE_DESC,Vibra vicino ai reperti sepolti nel pozzo (attivo da Tappa 3).
+N_RILEVATORE_DESC,Fa brillare più intensamente le reliquie vicine sotto la sabbia.
 N_FORTUNA_NAME,Fortuna
-N_FORTUNA_DESC,Aumenta la probabilità di reperti rari e leggendari (attivo da Tappa 3).
+N_FORTUNA_DESC,Aumenta il valore bonus trovato attorno alle reliquie (+8% a livello).
+R1_NAME,Scheggia d'Alba
+R1_LORE,Il primo frammento del Sigillo. Conserva ancora il calore del sole antico.
+R1_POWER,+5% raggio di raccolta (unico)
+R2_NAME,Punta di Quarzo
+R2_LORE,Un cristallo intagliato per incidere l'arenaria compatta senza sforzo.
+R2_POWER,−8% durezza del terreno (unico)
+R3_NAME,Anello d'Ocra
+R3_LORE,Un arco d'oro opaco che risuona quando la sabbia scivola sopra.
+R3_POWER,+6% valore di ogni granello (unico)
+R4_NAME,Occhio di Terracotta
+R4_LORE,Sembra guidare le formiche e le talpe lungo le vene più morbide.
+R4_POWER,+8% velocità di formiche e talpe (unico)
+R5_NAME,Ingranaggio del Vento
+R5_LORE,Una ruota dentata perfettamente bilanciata dai costruttori della Piramide.
+R5_POWER,+10% velocità delle carrucole (unico)
+R6_NAME,Lente di Rame
+R6_LORE,Riflette la luce della Fornace rivelando le pagliuzze d'oro nascoste.
+R6_POWER,+3% probabilità granelli d'oro (unico)
+R7_NAME,Cuore di Basalto
+R7_LORE,Pesante e freddo: spacca la roccia scura degli strati più profondi.
+R7_POWER,−12% durezza negli strati profondi (unico)
+R8_NAME,Corona del Fondo
+R8_LORE,L'ultimo pezzo del Sigillo. La Piramide ora attende solo la tua mano.
+R8_POWER,+12% monete da ogni fusione in Fornace (unico)

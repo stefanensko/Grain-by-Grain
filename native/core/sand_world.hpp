@@ -60,6 +60,8 @@ public:
 	int scoop_at(float x, float y, float radius, int max_count);
 	// Removes up to max_count grains near the current top of the pile (used by off-screen machines). Returns removed count.
 	int take_surface_grains(int max_count);
+	// Counts live grains inside world rectangle [x0,x1] x [y0,y1] (used to check if a buried relic is uncovered).
+	int count_grains_in_rect(float x0, float y0, float x1, float y1) const;
 	int64_t remaining_count() const { return remaining_; }
 
 	void set_pusher(bool active, float x, float y, float radius);

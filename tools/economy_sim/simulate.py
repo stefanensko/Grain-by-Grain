@@ -35,6 +35,12 @@ def compute_stats(data: dict, lv: dict) -> dict:
 
     mr = data.get("machine_rates", {})
     mole_gps = lv.get("talpa", 0) * float(mr.get("mole_base", 3.5)) * (1.0 + 0.45 * lv.get("artigli", 0))
+    pulley_gps = (
+        lv.get("carrucola", 0)
+        * float(mr.get("pulley_base", 6.0))
+        * (1.0 + 0.35 * lv.get("carrucola_vel", 0))
+        * (1.0 + 0.40 * lv.get("carrucola_sec", 0))
+    )
     conveyor_gps = lv.get("nastro", 0) * float(mr.get("conveyor_per_lv", 14.0))
     pump_gps = lv.get("pompa", 0) * float(mr.get("pump_per_lv", 36.0))
     excavator_gps = lv.get("escavatore", 0) * float(mr.get("excavator_per_lv", 85.0))
@@ -44,7 +50,7 @@ def compute_stats(data: dict, lv: dict) -> dict:
     throw_overhead = flight * 0.4 + (0.0 if auto_throw else 0.35)
     # Assume 75% active engagement duty cycle
     manual_gps = 0.75 * (cap / (fill_t + throw_overhead))
-    auto_gps = ant_gps + mole_gps + conveyor_gps + pump_gps + excavator_gps
+    auto_gps = ant_gps + mole_gps + pulley_gps + conveyor_gps + pump_gps + excavator_gps
 
     expected_grain_value = value * ((1.0 - gold_p) + gold_p * gold_x) * serie_mult
     return {
@@ -121,14 +127,14 @@ def simulate(data_dir: Path) -> int:
     print(f"Total upgrades bought: {len(purchases)} | Max gap between purchases: {max_gap/60.0:.2f} min")
     print("Key milestones:")
     for pt, nid, nlv, cost, psold in purchases:
-        if nid in ("grani", "t1", "t2", "t3", "t4", "t5", "auto", "talpa", "nastro", "pompa", "escavatore") and nlv == 1:
+        if nid in ("grani", "t1", "t2", "t3", "t4", "t5", "auto", "carrucola", "talpa", "nastro", "pompa", "escavatore") and nlv == 1:
             print(f"  {pt/60.0:6.1f} min | {nid:12s} | cost {cost:9,d} | sold {psold:9,d}")
 
     ok = True
     if first_buy <= 0 or first_buy > 30.0:
         print(f"WARN: first purchase ({first_buy:.1f}s) exceeds 30s target")
         ok = False
-    if mins < 10.0 or mins > 240.0:
+    if mins < 10.0 or mins > 360.0:
         print(f"WARN: layer 1 duration ({mins:.1f} min) outside reasonable bounds")
         ok = False
     return 0 if ok else 1
