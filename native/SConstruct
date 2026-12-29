@@ -1,0 +1,10 @@
+#!/usr/bin/env python
+# Builds the FONDO GDExtension. See AGENTS.md for the exact command lines.
+env = SConscript("third_party/godot-cpp/SConstruct")
+
+env.Append(CPPPATH=["core", "gdext"])
+sources = Glob("gdext/*.cpp") + Glob("core/*.cpp")
+
+name = "libfondo.{}.{}.{}{}".format(env["platform"], env["target"], env["arch"], env["SHLIBSUFFIX"])
+library = env.SharedLibrary("../game/bin/" + name, source=sources)
+Default(library)

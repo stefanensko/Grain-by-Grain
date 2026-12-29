@@ -1,0 +1,30 @@
+keys,it
+APP_TITLE,FONDO — Sandbox Sabbia
+MODE_PICK,Prendi
+MODE_PUSH,Spingi
+GRAVITY_TILT,Inclinazione
+GRAVITY_DOWN,Giù
+GRAVITY_LEFT,Sinistra
+GRAVITY_RIGHT,Destra
+GRAVITY_UP,Su
+BTN_DEBUG,Debug
+BTN_RESET,Rigenera
+BTN_GRAINS,Granelli
+HUD_DEPTH,Profondità: %d m
+HUD_GRAINS_FMT,%s granelli
+DBG_FPS,FPS: %d
+DBG_GRAINS,Granelli: %s tot | %s vis | %s attivi
+DBG_SIM,Sim: %.2f ms (coda: %d)
+DBG_MEM,Memoria fisica: %.1f MB
+DBG_GRAVITY,"Gravità: (%.0f, %.0f)"
+DBG_BUILD,Build #%d
+UPD_CHECKING,Controllo aggiornamenti...
+UPD_AVAILABLE,Nuova versione disponibile (Build #%d)
+UPD_DOWNLOADING,Scaricamento aggiornamento... %d%%
+UPD_INSTALLING,Apertura installazione...
+UPD_PERM_NEEDED,"Consenti l'installazione da questa app nelle impostazioni, poi premi Installa."
+UPD_BTN_UPDATE,Aggiorna ora
+UPD_BTN_LATER,Più tardi
+UPD_BTN_INSTALL,Installa
+UPD_ERROR,Aggiornamento non riuscito: %s
+UPD_UP_TO_DATE,App aggiornata (Build #%d)

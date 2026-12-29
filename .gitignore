@@ -1,0 +1,14 @@
+build/
+*.keystore
+*.jks
+.godot/
+*.apk
+*.aab
+game/android/build/
+game/bin/*.so
+native/third_party/
+.sconsign.dblite
+*.o
+*.os
+*.obj
+__pycache__/
