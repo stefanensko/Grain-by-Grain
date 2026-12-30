@@ -1,6 +1,6 @@
 extends SceneTree
 
-func _init() -> void:
+func _initialize() -> void:
 	var failures := 0
 
 	# 1. Verify sandbox_config.json
@@ -10,11 +10,11 @@ func _init() -> void:
 		failures += 1
 	else:
 		var cfg = JSON.parse_string(f.get_as_text())
-		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 7:
+		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 8:
 			printerr("FAIL: sandbox_config.json mismatch")
 			failures += 1
 		else:
-			print("PASS: sandbox_config.json valid (build=7, default_grains=1000000)")
+			print("PASS: sandbox_config.json valid (build=8, default_grains=1000000)")
 
 	# 2. Verify Italian localization
 	TranslationServer.set_locale("it")
@@ -55,12 +55,14 @@ func _init() -> void:
 	gs.coins = 567.5
 	gs.lore_seen = true
 	gs.lore_parallax_seen = true
+	gs.lore_v8_seen = true
+	gs.pyramid_exterior_freed = true
 	gs.settings["haptics"] = false
 	var saved := FondoSaveManager.save_atomic(gs, test_save_path)
 	var gs2 := FondoGameState.new()
 	var loaded := FondoSaveManager.load_state(gs2, test_save_path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_save_path))
-	if not saved or not loaded or gs2.sold != 1234 or gs2.current_sector != 1 or gs2.sector_sold != 234 or absf(gs2.coins - 567.5) > 0.01 or gs2.lv("grani") != 1 or gs2.found_relics.size() != 1 or not gs2.lore_parallax_seen or bool(gs2.settings["haptics"]) != false:
+	if not saved or not loaded or gs2.sold != 1234 or gs2.current_sector != 1 or gs2.sector_sold != 234 or absf(gs2.coins - 567.5) > 0.01 or gs2.lv("grani") != 1 or gs2.found_relics.size() != 1 or not gs2.lore_parallax_seen or not gs2.lore_v8_seen or not gs2.pyramid_exterior_freed or bool(gs2.settings["haptics"]) != false:
 		printerr("FAIL: atomic save v2 round-trip mismatch")
 		failures += 1
 	else:
@@ -68,7 +70,7 @@ func _init() -> void:
 
 	# 5. Verify Updater tag parser
 	var updater_script = load("res://scripts/updater.gd")
-	if updater_script.parse_build_number("build-7") != 7 or updater_script.parse_build_number("v0.7.0-build.7") != 7:
+	if updater_script.parse_build_number("build-8") != 8 or updater_script.parse_build_number("v0.8.0-build.8") != 8:
 		printerr("FAIL: updater parse_build_number failed")
 		failures += 1
 	else:
@@ -98,6 +100,27 @@ func _init() -> void:
 			failures += 1
 		else:
 			print("PASS: SandSim GDExtension (exposed_top=%s, exposed_deep=%s, scooped=%d, pyr_cover=%d)" % [str(exposed_top), str(exposed_deep), scooped, pyr_cover])
+
+	# 7. Verify Full-Screen UI Overlays (Tree, Relics, Parallax Lore/Ending) never collapse to 0x0 or off-screen
+	var ui_parent := Control.new()
+	root.add_child(ui_parent)
+	ui_parent.size = Vector2(1080, 2400)
+	var tree_ui := FondoTreeOverlay.new()
+	ui_parent.add_child(tree_ui)
+	tree_ui.setup(gs, {}, 48.0, 36.0)
+	var relic_ui := FondoRelicChamber.new()
+	ui_parent.add_child(relic_ui)
+	relic_ui.setup(gs, 48.0, 36.0)
+	var par_ui := FondoEndingParallax.new()
+	ui_parent.add_child(par_ui)
+	par_ui.setup(48.0, 36.0)
+	await process_frame
+	if tree_ui.size != Vector2(1080, 2400) or relic_ui.size != Vector2(1080, 2400) or par_ui.size != Vector2(1080, 2400):
+		printerr("FAIL: UI full-screen size mismatch: tree=%s relic=%s parallax=%s" % [str(tree_ui.size), str(relic_ui.size), str(par_ui.size)])
+		failures += 1
+	else:
+		print("PASS: Full-screen UI layouts verified at 1080x2400 (Tree, Relics, Parallax)")
+	ui_parent.free()
 
 	if failures > 0:
 		printerr("%d HEADLESS TEST FAILURE(S)" % failures)

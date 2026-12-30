@@ -93,11 +93,18 @@ var _pinch_prev_dist: float = 0.0
 var _pinch_prev_mid: Vector2 = Vector2.ZERO
 var _minimap_dragging: bool = false
 
-# UI nodes
+# UI nodes (isolated CanvasLayers guarantee zero bleed/compenetration across pages!)
 var _canvas: CanvasLayer
+var _tree_canvas: CanvasLayer
+var _relic_canvas: CanvasLayer
+var _story_canvas: CanvasLayer
+var _modal_canvas: CanvasLayer
+var _updater_canvas: CanvasLayer
+var _hud_root: Control
 var _coins_lbl: Label
 var _left_lbl: Label
 var _progress_bar: ProgressBar
+var _hand_tool_ico: Control
 var _hand_tool_lbl: Label
 var _hand_count_lbl: Label
 var _hand_bar: ProgressBar
@@ -111,7 +118,9 @@ var _stratum_lbl: Label
 var _debug_panel: PanelContainer
 var _debug_label: Label
 var _budget_btn: Button
+var _settings_backdrop: Control
 var _settings_panel: PanelContainer
+var _reset_backdrop: Control
 var _reset_confirm_panel: PanelContainer
 var _set_audio_btn: Button
 var _set_haptics_btn: Button
@@ -124,6 +133,19 @@ var _update_label: Label
 var _update_install_btn: Button
 var _top_pad: float = 52.0
 var _bot_pad: float = 44.0
+
+
+static func _fill_rect(c: Control) -> void:
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	c.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
+func _sync_overlay_visibility() -> void:
+	if _hud_root == null:
+		return
+	var full_page_open := (_tree_overlay != null and _tree_overlay.visible) or (_relic_chamber != null and _relic_chamber.visible) or (_ending_parallax != null and _ending_parallax.visible)
+	_hud_root.visible = not full_page_open
 
 
 func _ready() -> void:
@@ -146,10 +168,12 @@ func _ready() -> void:
 
 	get_viewport().size_changed.connect(_update_camera_fit)
 	_update_camera_fit()
+	_refresh_hud(_state.get_stats(), _sim.get_stats())
 
 	# Play the 3-slide Illustrated Parallax Lore Intro on first launch!
-	if not _state.lore_parallax_seen:
+	if not _state.lore_v8_seen:
 		_ending_parallax.play_lore()
+		_sync_overlay_visibility()
 
 
 func _reset_all_input_state() -> void:
@@ -282,7 +306,7 @@ func _init_simulation() -> void:
 	_shader_mat.set_shader_parameter("world_height", _world_height)
 	_sector_relics = _state.get_sector_relics(_state.current_sector, _world_width, _sim.get_surface_y(), _world_height)
 	_cam_x = _world_width * 0.5
-	_cam_y = _sim.get_surface_y() + 260.0
+	_cam_y = _min_cam_y()
 	_hand_grains = 0
 	_hand_golds = 0
 	_hand_value_sum = 0.0
@@ -323,14 +347,6 @@ func _setup_ui() -> void:
 	var txt := "#FFF6EB"
 	var txt2 := "#E3D2BE"
 
-	_canvas = CanvasLayer.new()
-	add_child(_canvas)
-
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_canvas.add_child(root)
-
 	var safe := DisplayServer.get_display_safe_area()
 	var win_size := DisplayServer.window_get_size()
 	if win_size.y > 0 and safe.size.y > 0:
@@ -338,53 +354,79 @@ func _setup_ui() -> void:
 		_top_pad = maxf(48.0, float(safe.position.y) * scale_y + 18.0)
 		_bot_pad = maxf(44.0, float(win_size.y - (safe.position.y + safe.size.y)) * scale_y + 18.0)
 
+	# Layer 10: Gameplay Stage & HUD
+	_canvas = CanvasLayer.new()
+	_canvas.layer = 10
+	add_child(_canvas)
+
+	_hud_root = Control.new()
+	_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.add_child(_hud_root)
+	_fill_rect(_hud_root)
+
 	# Full-screen stage overlay: Fixed Fornace Alcove at top, Draggable Giara on sand, Gathering Ring, Flying Grains, Embers, +€!
 	_stage_overlay = Control.new()
-	_stage_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_stage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage_overlay.draw.connect(_draw_stage_overlay)
-	root.add_child(_stage_overlay)
+	_hud_root.add_child(_stage_overlay)
+	_fill_rect(_stage_overlay)
 
-	# Top Header Bar over the sunlit Fornace Alcove: Settings | Frosted Obsidian-Gold Wallet Pill | Audio
+	# 1. Top Header Bar over the sunlit Fornace Alcove (1:1 Nano Banana gameplay mockup):
+	#    Circular Settings | Centered Obsidian-Gold Wallet Pill | Circular Audio
 	var top_bar := HBoxContainer.new()
-	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.anchor_left = 0.0
+	top_bar.anchor_right = 1.0
+	top_bar.anchor_top = 0.0
+	top_bar.anchor_bottom = 0.0
 	top_bar.offset_left = 26
 	top_bar.offset_right = -26
 	top_bar.offset_top = _top_pad
-	top_bar.offset_bottom = _top_pad + 148
-	top_bar.add_theme_constant_override("separation", 18)
+	top_bar.offset_bottom = _top_pad + 150
+	top_bar.add_theme_constant_override("separation", 20)
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(top_bar)
+	_hud_root.add_child(top_bar)
 
 	var set_btn := Button.new()
-	set_btn.custom_minimum_size = Vector2(98, 98)
-	set_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	set_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE0", 49, "#D9A96C70", 2, 10))
-	set_btn.add_theme_stylebox_override("pressed", _pill("#543D2BEE", 49, "#F4C27A", 2, 4))
+	set_btn.custom_minimum_size = Vector2(96, 96)
+	set_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	set_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE6", 48, "#D9A96C80", 2, 10))
+	set_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF2", 48, "#F4C27A", 2, 4))
 	set_btn.pressed.connect(func():
 		_refresh_settings_labels()
-		_settings_panel.visible = not _settings_panel.visible
+		_settings_backdrop.visible = not _settings_backdrop.visible
 	)
 	var gear_icon := Control.new()
-	gear_icon.set_anchors_preset(Control.PRESET_FULL_RECT)
 	gear_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gear_icon.draw.connect(func(): _draw_gear_icon(gear_icon))
 	set_btn.add_child(gear_icon)
+	_fill_rect(gear_icon)
 	top_bar.add_child(set_btn)
 
+	var left_sp := Control.new()
+	left_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(left_sp)
+
 	var wallet_panel := PanelContainer.new()
-	wallet_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	wallet_panel.add_theme_stylebox_override("panel", _pill("#2C2017E8", 48, "#C7965888", 2, 14))
+	wallet_panel.custom_minimum_size = Vector2(560, 146)
+	wallet_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var wst := _pill("#2A1F16EB", 73, "#C7965888", 2, 14)
+	wst.content_margin_left = 34
+	wst.content_margin_right = 34
+	wst.content_margin_top = 14
+	wst.content_margin_bottom = 14
+	wallet_panel.add_theme_stylebox_override("panel", wst)
 	top_bar.add_child(wallet_panel)
 
 	var wv := VBoxContainer.new()
+	wv.alignment = BoxContainer.ALIGNMENT_CENTER
 	wv.add_theme_constant_override("separation", 6)
 	wallet_panel.add_child(wv)
 
 	_coins_lbl = Label.new()
 	_coins_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_coins_lbl.add_theme_font_size_override("font_size", 52)
-	_coins_lbl.add_theme_color_override("font_color", Color("#F9D896"))
+	_coins_lbl.add_theme_font_size_override("font_size", 50)
+	_coins_lbl.add_theme_color_override("font_color", Color("#FCE0A2"))
 	wv.add_child(_coins_lbl)
 
 	_progress_bar = ProgressBar.new()
@@ -393,7 +435,7 @@ func _setup_ui() -> void:
 	_progress_bar.show_percentage = false
 	_progress_bar.custom_minimum_size = Vector2(0, 14)
 	var pbg := StyleBoxFlat.new()
-	pbg.bg_color = Color("#18100A")
+	pbg.bg_color = Color("#17100A")
 	pbg.set_corner_radius_all(7)
 	var pfg := StyleBoxFlat.new()
 	pfg.bg_color = Color("#F5BA5E")
@@ -404,132 +446,182 @@ func _setup_ui() -> void:
 
 	_left_lbl = Label.new()
 	_left_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_left_lbl.add_theme_font_size_override("font_size", 24)
+	_left_lbl.add_theme_font_size_override("font_size", 23)
 	_left_lbl.add_theme_color_override("font_color", Color(txt2))
 	wv.add_child(_left_lbl)
 
+	var right_sp := Control.new()
+	right_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(right_sp)
+
 	var snd_btn := Button.new()
-	snd_btn.custom_minimum_size = Vector2(98, 98)
-	snd_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	snd_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE0", 49, "#D9A96C70", 2, 10))
-	snd_btn.add_theme_stylebox_override("pressed", _pill("#543D2BEE", 49, "#F4C27A", 2, 4))
+	snd_btn.custom_minimum_size = Vector2(96, 96)
+	snd_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	snd_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE6", 48, "#D9A96C80", 2, 10))
+	snd_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF2", 48, "#F4C27A", 2, 4))
 	snd_btn.pressed.connect(func():
 		_state.settings["audio"] = not bool(_state.settings.get("audio", true))
 		_apply_settings()
 		FondoSaveManager.save_atomic(_state)
 	)
 	_snd_icon_ctrl = Control.new()
-	_snd_icon_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_snd_icon_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_snd_icon_ctrl.draw.connect(func(): _draw_sound_icon(_snd_icon_ctrl))
 	snd_btn.add_child(_snd_icon_ctrl)
+	_fill_rect(_snd_icon_ctrl)
 	top_bar.add_child(snd_btn)
 
-	# One-Handed Quick Zoom Pill (left edge, cycles 1x -> 2x -> 3.8x)
-	_zoom_btn = Button.new()
-	_zoom_btn.text = "1×"
-	_zoom_btn.position = Vector2(24, _top_pad + 470)
-	_zoom_btn.custom_minimum_size = Vector2(86, 86)
-	_zoom_btn.add_theme_font_size_override("font_size", 28)
-	_zoom_btn.add_theme_stylebox_override("normal", _pill("#332418DC", 43, "#D9A96C70", 2, 8))
-	_zoom_btn.add_theme_stylebox_override("pressed", _pill("#543D2BEE", 43, "#F4C27A", 2, 4))
-	_zoom_btn.add_theme_color_override("font_color", Color("#F9D896"))
-	_zoom_btn.pressed.connect(_on_cycle_zoom)
-	root.add_child(_zoom_btn)
+	# 2. Clean Sub-Alcove Strip right below the Fornace ledge (ZERO overlap with Fornace, Minimap, or Debug!):
+	#    Left: Sigillo X/8 | Center: Stratum & Hardness Pill | Right: Quick Zoom 1x
+	var alcove_h := _top_pad + 456.0
+	var sub_bar := HBoxContainer.new()
+	sub_bar.anchor_left = 0.0
+	sub_bar.anchor_right = 1.0
+	sub_bar.anchor_top = 0.0
+	sub_bar.anchor_bottom = 0.0
+	sub_bar.offset_left = 24
+	sub_bar.offset_right = -24
+	sub_bar.offset_top = alcove_h + 12.0
+	sub_bar.offset_bottom = alcove_h + 80.0
+	sub_bar.add_theme_constant_override("separation", 12)
+	sub_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(sub_bar)
 
-	# Relic Chamber ("Sigillo X/8") Pill below Zoom button
 	_relic_btn = Button.new()
 	_relic_btn.text = tr("HUD_BTN_RELICS") % 0
-	_relic_btn.position = Vector2(24, _top_pad + 572)
-	_relic_btn.custom_minimum_size = Vector2(180, 72)
+	_relic_btn.custom_minimum_size = Vector2(186, 66)
+	_relic_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_relic_btn.add_theme_font_size_override("font_size", 23)
-	_relic_btn.add_theme_stylebox_override("normal", _pill("#2E2014E0", 36, "#E8B45E88", 2, 8))
-	_relic_btn.add_theme_stylebox_override("pressed", _pill("#4C341EEE", 36, "#FFE082", 2, 4))
+	_relic_btn.add_theme_stylebox_override("normal", _pill("#2C1F14EC", 33, "#E8B45E99", 2, 8))
+	_relic_btn.add_theme_stylebox_override("pressed", _pill("#4C341EF5", 33, "#FFE082", 2, 4))
 	_relic_btn.add_theme_color_override("font_color", Color("#FCE0A2"))
 	_relic_btn.pressed.connect(func():
 		_release_primary_touch()
 		_relic_chamber.open_chamber()
+		_sync_overlay_visibility()
 	)
-	root.add_child(_relic_btn)
+	sub_bar.add_child(_relic_btn)
 
-	# Pyramid Final Assembly CTA Button (appears when Pyramid is uncovered & all 8 fragments found!)
+	_stratum_lbl = Label.new()
+	_stratum_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stratum_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_stratum_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stratum_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_stratum_lbl.custom_minimum_size = Vector2(0, 58)
+	_stratum_lbl.add_theme_font_size_override("font_size", 22)
+	_stratum_lbl.add_theme_color_override("font_color", Color("#FCE0A2"))
+	_stratum_lbl.add_theme_stylebox_override("normal", _pill("#261B12E6", 29, "#C7965878", 2, 6))
+	sub_bar.add_child(_stratum_lbl)
+
+	_zoom_btn = Button.new()
+	_zoom_btn.text = "1×"
+	_zoom_btn.custom_minimum_size = Vector2(96, 66)
+	_zoom_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_zoom_btn.add_theme_font_size_override("font_size", 26)
+	_zoom_btn.add_theme_stylebox_override("normal", _pill("#2C1F14EC", 33, "#D9A96C88", 2, 8))
+	_zoom_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF5", 33, "#F4C27A", 2, 4))
+	_zoom_btn.add_theme_color_override("font_color", Color("#F9D896"))
+	_zoom_btn.pressed.connect(_on_cycle_zoom)
+	sub_bar.add_child(_zoom_btn)
+
+	# 3. Sleek Right-Edge 5-Strata Depth Minimap (cleanly below Zoom button and above Hint/Bottom bar!)
+	_minimap_ctrl = Control.new()
+	_minimap_ctrl.anchor_left = 1.0
+	_minimap_ctrl.anchor_right = 1.0
+	_minimap_ctrl.anchor_top = 0.0
+	_minimap_ctrl.anchor_bottom = 1.0
+	_minimap_ctrl.offset_left = -58
+	_minimap_ctrl.offset_right = -14
+	_minimap_ctrl.offset_top = alcove_h + 96.0
+	_minimap_ctrl.offset_bottom = -(_bot_pad + 236.0)
+	_minimap_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
+	_minimap_ctrl.draw.connect(_draw_depth_minimap)
+	_minimap_ctrl.gui_input.connect(_on_minimap_input)
+	_hud_root.add_child(_minimap_ctrl)
+
+	# 4. Contextual Banner Slot above Bottom Bar (either Pyramid Final CTA OR Hint Pill — never overlapping!)
 	_pyramid_btn = Button.new()
 	_pyramid_btn.visible = false
 	_pyramid_btn.text = tr("HUD_PYRAMID_BTN")
 	_pyramid_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_pyramid_btn.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_pyramid_btn.offset_left = 36
-	_pyramid_btn.offset_right = -36
-	_pyramid_btn.offset_top = -(_bot_pad + 340)
-	_pyramid_btn.offset_bottom = -(_bot_pad + 236)
-	_pyramid_btn.add_theme_font_size_override("font_size", 26)
-	_pyramid_btn.add_theme_stylebox_override("normal", _pill("#F4B254", 32, "#FFF2C2", 3, 14))
-	_pyramid_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 32, "#FFE082", 3, 6))
+	_pyramid_btn.anchor_left = 0.0
+	_pyramid_btn.anchor_right = 1.0
+	_pyramid_btn.anchor_top = 1.0
+	_pyramid_btn.anchor_bottom = 1.0
+	_pyramid_btn.offset_left = 34
+	_pyramid_btn.offset_right = -34
+	_pyramid_btn.offset_top = -(_bot_pad + 246.0)
+	_pyramid_btn.offset_bottom = -(_bot_pad + 148.0)
+	_pyramid_btn.add_theme_font_size_override("font_size", 25)
+	_pyramid_btn.add_theme_stylebox_override("normal", _pill("#F4B254", 36, "#FFF2C2", 3, 14))
+	_pyramid_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 36, "#FFE082", 3, 6))
 	_pyramid_btn.add_theme_color_override("font_color", Color("#261505"))
 	_pyramid_btn.pressed.connect(func():
 		_state.ending_completed = true
 		FondoSaveManager.save_atomic(_state)
 		_ending_parallax.play_ending()
+		_sync_overlay_visibility()
 	)
-	root.add_child(_pyramid_btn)
+	_hud_root.add_child(_pyramid_btn)
 
-	# Sleek Right-Edge 5-Strata Depth Minimap
-	_minimap_ctrl = Control.new()
-	_minimap_ctrl.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-	_minimap_ctrl.offset_left = -60
-	_minimap_ctrl.offset_right = -14
-	_minimap_ctrl.offset_top = _top_pad + 465
-	_minimap_ctrl.offset_bottom = -(_bot_pad + 225)
-	_minimap_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
-	_minimap_ctrl.draw.connect(_draw_depth_minimap)
-	_minimap_ctrl.gui_input.connect(_on_minimap_input)
-	root.add_child(_minimap_ctrl)
-
-	# Stratum Hardness & Value Badge (tucked cleanly at the base of the Fornace ledge)
-	_stratum_lbl = Label.new()
-	_stratum_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stratum_lbl.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_stratum_lbl.offset_left = 150
-	_stratum_lbl.offset_right = -150
-	_stratum_lbl.offset_top = _top_pad + 422
-	_stratum_lbl.offset_bottom = _top_pad + 474
-	_stratum_lbl.add_theme_font_size_override("font_size", 24)
-	_stratum_lbl.add_theme_color_override("font_color", Color("#FCE0A2"))
-	_stratum_lbl.add_theme_stylebox_override("normal", _pill("#2A1D13DF", 22, "#C7965878", 2, 6))
-	root.add_child(_stratum_lbl)
-
-	# Contextual Hint Pill above bottom bar
 	_hint_lbl = Label.new()
 	_hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_hint_lbl.offset_left = 48
-	_hint_lbl.offset_right = -48
-	_hint_lbl.offset_top = -(_bot_pad + 226)
-	_hint_lbl.offset_bottom = -(_bot_pad + 150)
-	_hint_lbl.add_theme_font_size_override("font_size", 24)
+	_hint_lbl.anchor_left = 0.0
+	_hint_lbl.anchor_right = 1.0
+	_hint_lbl.anchor_top = 1.0
+	_hint_lbl.anchor_bottom = 1.0
+	_hint_lbl.offset_left = 38
+	_hint_lbl.offset_right = -38
+	_hint_lbl.offset_top = -(_bot_pad + 224.0)
+	_hint_lbl.offset_bottom = -(_bot_pad + 148.0)
+	_hint_lbl.add_theme_font_size_override("font_size", 23)
 	_hint_lbl.add_theme_color_override("font_color", Color(txt))
-	_hint_lbl.add_theme_stylebox_override("normal", _pill("#2A1E15E6", 24, "#C7965866", 2, 8))
-	root.add_child(_hint_lbl)
+	_hint_lbl.add_theme_stylebox_override("normal", _pill("#261B12EC", 28, "#C7965870", 2, 8))
+	_hud_root.add_child(_hint_lbl)
 
-	# Bottom One-Handed Floating Pills matching Gemini mockup
+	# 5. Bottom One-Handed Floating Capsules (1:1 Nano Banana gameplay mockup):
+	#    Left: Tool Vector Icon + Name + Count + Golden Bar | Right: Golden "Albero" Stadium Button + Mint Badge
 	var bot_bar := HBoxContainer.new()
-	bot_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot_bar.offset_left = 26
-	bot_bar.offset_right = -26
-	bot_bar.offset_top = -(_bot_pad + 132)
+	bot_bar.anchor_left = 0.0
+	bot_bar.anchor_right = 1.0
+	bot_bar.anchor_top = 1.0
+	bot_bar.anchor_bottom = 1.0
+	bot_bar.offset_left = 24
+	bot_bar.offset_right = -24
+	bot_bar.offset_top = -(_bot_pad + 132.0)
 	bot_bar.offset_bottom = -_bot_pad
-	bot_bar.add_theme_constant_override("separation", 16)
-	root.add_child(bot_bar)
+	bot_bar.add_theme_constant_override("separation", 18)
+	_hud_root.add_child(bot_bar)
 
 	var hand_panel := PanelContainer.new()
 	hand_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hand_panel.add_theme_stylebox_override("panel", _pill("#35261AE8", 44, "#D9A96C80", 2, 12))
+	var h_st := _pill("#36271BEC", 54, "#D9A96C88", 2, 12)
+	h_st.content_margin_left = 24
+	h_st.content_margin_right = 26
+	h_st.content_margin_top = 16
+	h_st.content_margin_bottom = 16
+	hand_panel.add_theme_stylebox_override("panel", h_st)
 	bot_bar.add_child(hand_panel)
 
+	var hand_hbox := HBoxContainer.new()
+	hand_hbox.add_theme_constant_override("separation", 16)
+	hand_panel.add_child(hand_hbox)
+
+	_hand_tool_ico = Control.new()
+	_hand_tool_ico.custom_minimum_size = Vector2(52, 52)
+	_hand_tool_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_hand_tool_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_tool_ico.draw.connect(func(): _draw_active_tool_icon(_hand_tool_ico))
+	hand_hbox.add_child(_hand_tool_ico)
+
 	var hv := VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	hv.add_theme_constant_override("separation", 10)
-	hand_panel.add_child(hv)
+	hand_hbox.add_child(hv)
 
 	var hr := HBoxContainer.new()
 	hv.add_child(hr)
@@ -549,64 +641,90 @@ func _setup_ui() -> void:
 	_hand_bar.min_value = 0.0
 	_hand_bar.max_value = 1.0
 	_hand_bar.show_percentage = false
-	_hand_bar.custom_minimum_size = Vector2(0, 20)
+	_hand_bar.custom_minimum_size = Vector2(0, 18)
 	var hbg := StyleBoxFlat.new()
 	hbg.bg_color = Color("#1B120C")
-	hbg.set_corner_radius_all(10)
+	hbg.set_corner_radius_all(9)
 	var hfg := StyleBoxFlat.new()
 	hfg.bg_color = Color("#F5BC62")
-	hfg.set_corner_radius_all(10)
+	hfg.set_corner_radius_all(9)
 	_hand_bar.add_theme_stylebox_override("background", hbg)
 	_hand_bar.add_theme_stylebox_override("fill", hfg)
 	hv.add_child(_hand_bar)
 
 	_tree_btn = Button.new()
-	_tree_btn.text = "     " + tr("HUD_BTN_TREE")
-	_tree_btn.custom_minimum_size = Vector2(276, 122)
-	_tree_btn.add_theme_font_size_override("font_size", 34)
-	_tree_btn.add_theme_stylebox_override("normal", _pill(prim, 44, "#FFE0A3", 2, 12))
-	_tree_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 44, "#F5BE69", 2, 4))
-	_tree_btn.add_theme_color_override("font_color", Color(on_prim))
+	_tree_btn.text = ""
+	_tree_btn.custom_minimum_size = Vector2(286, 132)
+	_tree_btn.add_theme_stylebox_override("normal", _pill(prim, 54, "#FFE0A3", 2, 12))
+	_tree_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 54, "#F5BE69", 2, 4))
 	_tree_btn.pressed.connect(func():
 		_release_primary_touch()
 		_tree_overlay.open_tree()
+		_sync_overlay_visibility()
 	)
+	bot_bar.add_child(_tree_btn)
+
+	var tree_btn_content := HBoxContainer.new()
+	tree_btn_content.alignment = BoxContainer.ALIGNMENT_CENTER
+	tree_btn_content.add_theme_constant_override("separation", 12)
+	tree_btn_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tree_btn.add_child(tree_btn_content)
+	_fill_rect(tree_btn_content)
+
 	var tree_ico := Control.new()
-	tree_ico.position = Vector2(28, 30)
-	tree_ico.size = Vector2(60, 60)
+	tree_ico.custom_minimum_size = Vector2(46, 46)
+	tree_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tree_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tree_ico.draw.connect(func(): _draw_tree_icon(tree_ico, Color(on_prim)))
-	_tree_btn.add_child(tree_ico)
-	bot_bar.add_child(_tree_btn)
+	tree_btn_content.add_child(tree_ico)
+
+	var tree_txt := Label.new()
+	tree_txt.text = tr("HUD_BTN_TREE")
+	tree_txt.add_theme_font_size_override("font_size", 35)
+	tree_txt.add_theme_color_override("font_color", Color(on_prim))
+	tree_txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tree_btn_content.add_child(tree_txt)
 
 	_tree_badge = Label.new()
 	_tree_badge.visible = false
 	_tree_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tree_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_tree_badge.position = Vector2(224, -12)
-	_tree_badge.custom_minimum_size = Vector2(54, 54)
+	_tree_badge.anchor_left = 1.0
+	_tree_badge.anchor_right = 1.0
+	_tree_badge.anchor_top = 0.0
+	_tree_badge.anchor_bottom = 0.0
+	_tree_badge.offset_left = -52
+	_tree_badge.offset_right = 6
+	_tree_badge.offset_top = -14
+	_tree_badge.offset_bottom = 44
 	_tree_badge.add_theme_font_size_override("font_size", 26)
 	_tree_badge.add_theme_color_override("font_color", Color("#0B2623"))
-	_tree_badge.add_theme_stylebox_override("normal", _pill("#75ECD8", 27, "#1A1410", 2))
+	var bdg_st := _pill("#75ECD8", 29, "#1A1410", 2)
+	bdg_st.content_margin_left = 6
+	bdg_st.content_margin_right = 6
+	bdg_st.content_margin_top = 4
+	bdg_st.content_margin_bottom = 4
+	_tree_badge.add_theme_stylebox_override("normal", bdg_st)
 	_tree_btn.add_child(_tree_badge)
 
-	# Collapsible Debug Panel (toggled in Settings)
+	# 6. Collapsible Debug Panel cleanly positioned BELOW sub-alcove strip (zero overlap with Sigillo X/8!)
 	_debug_panel = PanelContainer.new()
 	_debug_panel.visible = bool(_state.settings.get("debug", false))
-	_debug_panel.add_theme_stylebox_override("panel", _pill("#201812DF", 22, "#6E563B", 1))
-	_debug_panel.position = Vector2(26, _top_pad + 575)
-	root.add_child(_debug_panel)
+	_debug_panel.add_theme_stylebox_override("panel", _pill("#201812EC", 22, "#6E563B", 1))
+	_debug_panel.position = Vector2(24, alcove_h + 96.0)
+	_hud_root.add_child(_debug_panel)
 
 	var dbg_v := VBoxContainer.new()
+	dbg_v.add_theme_constant_override("separation", 8)
 	_debug_panel.add_child(dbg_v)
 	_debug_label = Label.new()
-	_debug_label.add_theme_font_size_override("font_size", 22)
+	_debug_label.add_theme_font_size_override("font_size", 21)
 	_debug_label.add_theme_color_override("font_color", Color(txt))
 	dbg_v.add_child(_debug_label)
 
 	_budget_btn = Button.new()
 	_budget_btn.text = "Budget: 5K"
-	_budget_btn.add_theme_font_size_override("font_size", 22)
+	_budget_btn.add_theme_font_size_override("font_size", 21)
 	_budget_btn.add_theme_stylebox_override("normal", _pill("#3A2D22", 14))
 	_budget_btn.add_theme_color_override("font_color", Color(txt))
 	_budget_btn.pressed.connect(func():
@@ -617,19 +735,68 @@ func _setup_ui() -> void:
 	)
 	dbg_v.add_child(_budget_btn)
 
-	# Updater Banner
+	# Layer 20: Dedicated Full-Screen Upgrade Tree Page
+	_tree_canvas = CanvasLayer.new()
+	_tree_canvas.layer = 20
+	add_child(_tree_canvas)
+	_tree_overlay = FondoTreeOverlay.new()
+	_tree_canvas.add_child(_tree_overlay)
+	_tree_overlay.setup(_state, theme_cfg, _top_pad, _bot_pad)
+	_tree_overlay.purchased.connect(_on_upgrade_purchased)
+	_tree_overlay.closed.connect(_sync_overlay_visibility)
+
+	# Layer 25: Dedicated Full-Screen Relics & Solar Seal Page
+	_relic_canvas = CanvasLayer.new()
+	_relic_canvas.layer = 25
+	add_child(_relic_canvas)
+	_relic_chamber = FondoRelicChamber.new()
+	_relic_canvas.add_child(_relic_chamber)
+	_relic_chamber.setup(_state, _top_pad, _bot_pad)
+	_relic_chamber.closed.connect(_sync_overlay_visibility)
+
+	# Layer 30: Dedicated Full-Screen Parallax Story Player (Lore Intro & Pyramid Finale)
+	_story_canvas = CanvasLayer.new()
+	_story_canvas.layer = 30
+	add_child(_story_canvas)
+	_ending_parallax = FondoEndingParallax.new()
+	_story_canvas.add_child(_ending_parallax)
+	_ending_parallax.setup(_top_pad, _bot_pad)
+	_ending_parallax.finished.connect(func(chapter: String):
+		_reset_all_input_state()
+		_sync_overlay_visibility()
+		if chapter == "lore":
+			_state.lore_seen = true
+			_state.lore_parallax_seen = true
+			_state.lore_v8_seen = true
+			FondoSaveManager.save_atomic(_state)
+	)
+
+	# Layer 40: Centered Settings & Reset Modals with dimmed backdrop
+	_modal_canvas = CanvasLayer.new()
+	_modal_canvas.layer = 40
+	add_child(_modal_canvas)
+	_build_settings_modal(_modal_canvas, "#261D16", "#3A2C21", prim, on_prim, txt)
+
+	# Layer 50: Topmost OTA Updater Banner (always reachable above every screen!)
+	_updater_canvas = CanvasLayer.new()
+	_updater_canvas.layer = 50
+	add_child(_updater_canvas)
+
 	_update_panel = PanelContainer.new()
 	_update_panel.visible = false
-	_update_panel.add_theme_stylebox_override("panel", _pill("#2C2017F5", 24, "#C79658", 2, 10))
-	_update_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_update_panel.add_theme_stylebox_override("panel", _pill("#2C2017F8", 26, "#F4B254", 2, 12))
+	_update_panel.anchor_left = 0.0
+	_update_panel.anchor_right = 1.0
+	_update_panel.anchor_top = 0.0
+	_update_panel.anchor_bottom = 0.0
 	_update_panel.offset_left = 26
 	_update_panel.offset_right = -26
-	_update_panel.offset_top = _top_pad + 160
-	_update_panel.offset_bottom = _top_pad + 260
-	root.add_child(_update_panel)
+	_update_panel.offset_top = _top_pad + 162
+	_update_panel.offset_bottom = _top_pad + 266
+	_updater_canvas.add_child(_update_panel)
 
 	var uh := HBoxContainer.new()
-	uh.add_theme_constant_override("separation", 10)
+	uh.add_theme_constant_override("separation", 12)
 	_update_panel.add_child(uh)
 
 	_update_label = Label.new()
@@ -656,40 +823,21 @@ func _setup_ui() -> void:
 	uclose.pressed.connect(func(): _update_panel.visible = false)
 	uh.add_child(uclose)
 
-	_build_settings_modal(root, "#261D16", "#3A2C21", prim, on_prim, txt)
-
-	_tree_overlay = FondoTreeOverlay.new()
-	root.add_child(_tree_overlay)
-	_tree_overlay.setup(_state, theme_cfg, _top_pad, _bot_pad)
-	_tree_overlay.purchased.connect(_on_upgrade_purchased)
-
-	_relic_chamber = FondoRelicChamber.new()
-	root.add_child(_relic_chamber)
-	_relic_chamber.setup(_state, _top_pad, _bot_pad)
-
-	_ending_parallax = FondoEndingParallax.new()
-	root.add_child(_ending_parallax)
-	_ending_parallax.setup(_top_pad, _bot_pad)
-	_ending_parallax.finished.connect(func(chapter: String):
-		_reset_all_input_state()
-		if chapter == "lore":
-			_state.lore_seen = true
-			_state.lore_parallax_seen = true
-			FondoSaveManager.save_atomic(_state)
-	)
-
 	# Debug-only quick previews of the Parallax Ending & Buried Pyramid excavation
 	var end_dbg_btn := Button.new()
 	end_dbg_btn.text = "Anteprima Finale"
-	end_dbg_btn.add_theme_font_size_override("font_size", 21)
+	end_dbg_btn.add_theme_font_size_override("font_size", 20)
 	end_dbg_btn.add_theme_stylebox_override("normal", _pill("#4C3320", 14))
 	end_dbg_btn.add_theme_color_override("font_color", Color("#F9D896"))
-	end_dbg_btn.pressed.connect(func(): _ending_parallax.play_ending())
-	_budget_btn.get_parent().add_child(end_dbg_btn)
+	end_dbg_btn.pressed.connect(func():
+		_ending_parallax.play_ending()
+		_sync_overlay_visibility()
+	)
+	dbg_v.add_child(end_dbg_btn)
 
 	var pyr_dbg_btn := Button.new()
 	pyr_dbg_btn.text = "Vai alla Piramide (S5)"
-	pyr_dbg_btn.add_theme_font_size_override("font_size", 21)
+	pyr_dbg_btn.add_theme_font_size_override("font_size", 20)
 	pyr_dbg_btn.add_theme_stylebox_override("normal", _pill("#4C3320", 14))
 	pyr_dbg_btn.add_theme_color_override("font_color", Color("#75ECD8"))
 	pyr_dbg_btn.pressed.connect(func():
@@ -701,7 +849,41 @@ func _setup_ui() -> void:
 		_cam_y = _world_height - 260.0
 		_clamp_camera()
 	)
-	_budget_btn.get_parent().add_child(pyr_dbg_btn)
+	dbg_v.add_child(pyr_dbg_btn)
+
+
+func _draw_active_tool_icon(ctrl: Control) -> void:
+	var c := ctrl.size * 0.5
+	var r := 21.0
+	var col := Color("#EED09D")
+	var w := 3.0
+	var tid := "dito"
+	if _state != null:
+		var idx := _state.tool_index()
+		if idx < _state.tools.size():
+			tid = str(_state.tools[idx].get("id", "dito"))
+	match tid:
+		"cucchiaino":
+			ctrl.draw_arc(c + Vector2(r * 0.34, -r * 0.36), r * 0.36, 0.0, TAU, 16, col, w, true)
+			ctrl.draw_line(c + Vector2(r * 0.10, -r * 0.12), c + Vector2(-r * 0.66, r * 0.66), col, w * 1.2, true)
+		"paletta":
+			var pts := PackedVector2Array([c + Vector2(r * 0.56, -r * 0.64), c + Vector2(r * 0.14, r * 0.22), c + Vector2(-r * 0.32, -r * 0.24), c + Vector2(r * 0.56, -r * 0.64)])
+			ctrl.draw_polyline(pts, col, w, true)
+			ctrl.draw_line(c + Vector2(-r * 0.08, r * 0.02), c + Vector2(-r * 0.64, r * 0.60), col, w * 1.2, true)
+		"pala":
+			ctrl.draw_line(c + Vector2(-r * 0.58, r * 0.58), c + Vector2(r * 0.24, -r * 0.24), col, w * 1.2, true)
+			ctrl.draw_rect(Rect2(c + Vector2(r * 0.06, -r * 0.66), Vector2(r * 0.56, r * 0.56)), col, false, w)
+		"secchio":
+			var pts := PackedVector2Array([c + Vector2(-r * 0.58, -r * 0.22), c + Vector2(r * 0.58, -r * 0.22), c + Vector2(r * 0.42, r * 0.64), c + Vector2(-r * 0.42, r * 0.64), c + Vector2(-r * 0.58, -r * 0.22)])
+			ctrl.draw_polyline(pts, col, w, true)
+			ctrl.draw_arc(c + Vector2(0, -r * 0.22), r * 0.48, PI, TAU, 14, col, w, true)
+		"carriola":
+			ctrl.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.72, -r * 0.30), c + Vector2(r * 0.54, -r * 0.30), c + Vector2(r * 0.34, r * 0.24), c + Vector2(-r * 0.40, r * 0.24)]), col, w, true)
+			ctrl.draw_arc(c + Vector2(r * 0.46, r * 0.48), r * 0.24, 0.0, TAU, 14, col, w, true)
+		_:
+			ctrl.draw_rect(Rect2(c + Vector2(-r * 0.44, -r * 0.02), Vector2(r * 0.88, r * 0.66)), col, false, w)
+			for fx in [-0.32, -0.10, 0.12, 0.34]:
+				ctrl.draw_line(c + Vector2(r * fx, -r * 0.02), c + Vector2(r * fx, -r * 0.70), col, w, true)
 
 
 func _draw_gear_icon(ctrl: Control) -> void:
@@ -740,15 +922,15 @@ func _draw_tree_icon(ctrl: Control, col: Color) -> void:
 
 func _draw_depth_minimap() -> void:
 	var sz := _minimap_ctrl.size
-	var bar_w := 22.0
+	var bar_w := 24.0
 	var bx := sz.x - bar_w - 6.0
 	var rect := Rect2(bx, 0.0, bar_w, sz.y)
 
 	var bg_st := StyleBoxFlat.new()
-	bg_st.bg_color = Color("#241A12D0")
-	bg_st.border_color = Color("#C7965888")
+	bg_st.bg_color = Color("#241A12D8")
+	bg_st.border_color = Color("#C7965890")
 	bg_st.set_border_width_all(2)
-	bg_st.set_corner_radius_all(11)
+	bg_st.set_corner_radius_all(12)
 	_minimap_ctrl.draw_style_box(bg_st, rect)
 
 	var bands := [
@@ -762,20 +944,20 @@ func _draw_depth_minimap() -> void:
 	for b in bands:
 		var y0 := 8.0 + float(b[0]) * inner_h
 		var y1 := 8.0 + float(b[1]) * inner_h
-		_minimap_ctrl.draw_rect(Rect2(bx + 4.0, y0, bar_w - 8.0, maxf(2.0, y1 - y0 - 1.5)), Color(b[2], 0.85), true)
+		_minimap_ctrl.draw_rect(Rect2(bx + 4.0, y0, bar_w - 8.0, maxf(2.0, y1 - y0 - 1.5)), Color(b[2], 0.88), true)
 		if float(b[0]) > 0.0:
-			_minimap_ctrl.draw_line(Vector2(bx + 2.0, y0), Vector2(bx + bar_w - 2.0, y0), Color("#1A1410", 0.9), 2.0)
+			_minimap_ctrl.draw_line(Vector2(bx + 3.0, y0), Vector2(bx + bar_w - 3.0, y0), Color("#1A1410", 0.9), 2.0)
 
 	var vis_h := _get_visible_world_height()
 	var min_y := _min_cam_y()
-	var max_y := maxf(min_y + 1.0, _world_height - vis_h * 0.4)
+	var max_y := maxf(min_y + 1.0, _max_cam_y())
 	var frac := clampf((_cam_y - min_y) / (max_y - min_y), 0.0, 1.0)
-	var ind_h := maxf(38.0, inner_h * clampf(vis_h / maxf(1.0, _world_height), 0.04, 0.32))
+	var ind_h := maxf(40.0, inner_h * clampf(vis_h / maxf(1.0, _world_height), 0.04, 0.32))
 	var ind_y := 8.0 + frac * (inner_h - ind_h)
 	var ind_st := StyleBoxFlat.new()
 	ind_st.bg_color = Color("#FFF7E8F2")
 	ind_st.set_corner_radius_all(8)
-	_minimap_ctrl.draw_style_box(ind_st, Rect2(bx + 2.0, ind_y, bar_w - 4.0, ind_h))
+	_minimap_ctrl.draw_style_box(ind_st, Rect2(bx + 3.0, ind_y, bar_w - 6.0, ind_h))
 
 
 func _on_minimap_input(event: InputEvent) -> void:
@@ -791,23 +973,39 @@ func _on_minimap_input(event: InputEvent) -> void:
 
 func _jump_cam_from_minimap(local_y: float) -> void:
 	var frac := clampf(local_y / maxf(1.0, _minimap_ctrl.size.y), 0.0, 1.0)
-	var vis_h := _get_visible_world_height()
 	var min_y := _min_cam_y()
-	var max_y := maxf(min_y, _world_height - vis_h * 0.4)
+	var max_y := _max_cam_y()
 	_cam_y = lerpf(min_y, max_y, frac)
 	_clamp_camera()
 
 
-func _build_settings_modal(root: Control, surf: String, cont: String, prim: String, on_prim: String, txt: String) -> void:
+func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String, prim: String, on_prim: String, txt: String) -> void:
+	_settings_backdrop = Control.new()
+	_settings_backdrop.visible = false
+	_settings_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal_layer.add_child(_settings_backdrop)
+	_fill_rect(_settings_backdrop)
+
+	var s_scrim := ColorRect.new()
+	s_scrim.color = Color(0.0, 0.0, 0.0, 0.68)
+	s_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_settings_backdrop.add_child(s_scrim)
+	_fill_rect(s_scrim)
+
+	var s_center := CenterContainer.new()
+	s_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_settings_backdrop.add_child(s_center)
+	_fill_rect(s_center)
+
 	_settings_panel = PanelContainer.new()
-	_settings_panel.visible = false
-	_settings_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 32, "#C7965888", 2, 16))
-	_settings_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_settings_panel.offset_left = -390
-	_settings_panel.offset_right = 390
-	_settings_panel.offset_top = -390
-	_settings_panel.offset_bottom = 390
-	root.add_child(_settings_panel)
+	_settings_panel.custom_minimum_size = Vector2(840, 0)
+	var sp_st := _pill(surf + "FC", 36, "#C7965899", 2, 18)
+	sp_st.content_margin_left = 28
+	sp_st.content_margin_right = 28
+	sp_st.content_margin_top = 24
+	sp_st.content_margin_bottom = 26
+	_settings_panel.add_theme_stylebox_override("panel", sp_st)
+	s_center.add_child(_settings_panel)
 
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 14)
@@ -818,7 +1016,7 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 	var stitle := Label.new()
 	stitle.text = tr("SET_TITLE")
 	stitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stitle.add_theme_font_size_override("font_size", 34)
+	stitle.add_theme_font_size_override("font_size", 36)
 	stitle.add_theme_color_override("font_color", Color(txt))
 	sh.add_child(stitle)
 
@@ -826,9 +1024,9 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 	sclose.text = "×"
 	sclose.custom_minimum_size = Vector2(76, 76)
 	sclose.add_theme_font_size_override("font_size", 36)
-	sclose.add_theme_stylebox_override("normal", _pill(cont, 24))
+	sclose.add_theme_stylebox_override("normal", _pill(cont, 38))
 	sclose.add_theme_color_override("font_color", Color(txt))
-	sclose.pressed.connect(func(): _settings_panel.visible = false)
+	sclose.pressed.connect(func(): _settings_backdrop.visible = false)
 	sh.add_child(sclose)
 
 	_set_audio_btn = _make_setting_btn(cont, txt)
@@ -869,57 +1067,75 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 	var lore_btn := _make_setting_btn("#4A3420", "#FCE0A2")
 	lore_btn.text = tr("SET_REPLAY_LORE")
 	lore_btn.pressed.connect(func():
-		_settings_panel.visible = false
+		_settings_backdrop.visible = false
 		_reset_all_input_state()
 		_ending_parallax.play_lore()
+		_sync_overlay_visibility()
 	)
 	sv.add_child(lore_btn)
 
 	var rbtn := _make_setting_btn("#5A2A27", txt)
 	rbtn.text = tr("SET_RESET")
 	rbtn.pressed.connect(func():
-		_settings_panel.visible = false
-		_reset_confirm_panel.visible = true
+		_settings_backdrop.visible = false
+		_reset_backdrop.visible = true
 	)
 	sv.add_child(rbtn)
 
+	_reset_backdrop = Control.new()
+	_reset_backdrop.visible = false
+	_reset_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	modal_layer.add_child(_reset_backdrop)
+	_fill_rect(_reset_backdrop)
+
+	var r_scrim := ColorRect.new()
+	r_scrim.color = Color(0.0, 0.0, 0.0, 0.72)
+	r_scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_reset_backdrop.add_child(r_scrim)
+	_fill_rect(r_scrim)
+
+	var r_center := CenterContainer.new()
+	r_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reset_backdrop.add_child(r_center)
+	_fill_rect(r_center)
+
 	_reset_confirm_panel = PanelContainer.new()
-	_reset_confirm_panel.visible = false
-	_reset_confirm_panel.add_theme_stylebox_override("panel", _pill(surf + "FA", 32, "#C7965888", 2, 16))
-	_reset_confirm_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_reset_confirm_panel.offset_left = -360
-	_reset_confirm_panel.offset_right = 360
-	_reset_confirm_panel.offset_top = -180
-	_reset_confirm_panel.offset_bottom = 180
-	root.add_child(_reset_confirm_panel)
+	_reset_confirm_panel.custom_minimum_size = Vector2(780, 0)
+	var rp_st := _pill(surf + "FC", 36, "#C7965899", 2, 18)
+	rp_st.content_margin_left = 28
+	rp_st.content_margin_right = 28
+	rp_st.content_margin_top = 26
+	rp_st.content_margin_bottom = 26
+	_reset_confirm_panel.add_theme_stylebox_override("panel", rp_st)
+	r_center.add_child(_reset_confirm_panel)
 
 	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 18)
+	rv.add_theme_constant_override("separation", 22)
 	_reset_confirm_panel.add_child(rv)
 
 	var rlbl := Label.new()
 	rlbl.text = tr("SET_RESET_CONFIRM")
 	rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rlbl.add_theme_font_size_override("font_size", 26)
+	rlbl.add_theme_font_size_override("font_size", 27)
 	rlbl.add_theme_color_override("font_color", Color(txt))
 	rv.add_child(rlbl)
 
 	var rh := HBoxContainer.new()
-	rh.add_theme_constant_override("separation", 14)
+	rh.add_theme_constant_override("separation", 16)
 	rv.add_child(rh)
 
 	var cbtn := _make_setting_btn(cont, txt)
 	cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cbtn.text = tr("SET_CANCEL")
-	cbtn.pressed.connect(func(): _reset_confirm_panel.visible = false)
+	cbtn.pressed.connect(func(): _reset_backdrop.visible = false)
 	rh.add_child(cbtn)
 
 	var okbtn := _make_setting_btn(prim, on_prim)
 	okbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	okbtn.text = tr("SET_CONFIRM")
 	okbtn.pressed.connect(func():
-		_reset_confirm_panel.visible = false
+		_reset_backdrop.visible = false
 		_state.reset_progress()
 		_shown_coins = 0.0
 		_init_simulation()
@@ -930,10 +1146,10 @@ func _build_settings_modal(root: Control, surf: String, cont: String, prim: Stri
 
 func _make_setting_btn(bg: String, fg: String) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, 80)
+	b.custom_minimum_size = Vector2(0, 78)
 	b.add_theme_font_size_override("font_size", 26)
-	b.add_theme_stylebox_override("normal", _pill(bg, 22))
-	b.add_theme_stylebox_override("pressed", _pill(bg, 22))
+	b.add_theme_stylebox_override("normal", _pill(bg, 26))
+	b.add_theme_stylebox_override("pressed", _pill(bg, 26))
 	b.add_theme_color_override("font_color", Color(fg))
 	return b
 
@@ -975,6 +1191,8 @@ func _setup_updater() -> void:
 func _on_upgrade_purchased(_node_id: String) -> void:
 	_audio.play_chime(true)
 	FondoHaptics.tap_gold_or_buy()
+	if _hand_tool_ico:
+		_hand_tool_ico.queue_redraw()
 	FondoSaveManager.save_atomic(_state)
 
 
@@ -1005,8 +1223,23 @@ func _get_visible_world_width() -> float:
 	return vp.x / _camera.zoom.x
 
 
+func _floor_cam_y() -> float:
+	var vp := get_viewport_rect().size
+	var z := _camera.zoom.y if (_camera != null and _camera.zoom.y > 0.001) else (_get_base_zoom() * _user_zoom)
+	var bot_target_y := vp.y - (_bot_pad + 225.0)
+	return _world_height + (vp.y * 0.5 - bot_target_y) / maxf(0.01, z)
+
+
 func _min_cam_y() -> float:
-	return _sim.get_surface_y() + _get_visible_world_height() * 0.14
+	var vp := get_viewport_rect().size
+	var z := _camera.zoom.y if (_camera != null and _camera.zoom.y > 0.001) else (_get_base_zoom() * _user_zoom)
+	var target_screen_y := (_top_pad + 456.0) + 92.0
+	var top_y := _sim.get_surface_y() + (vp.y * 0.5 - target_screen_y) / maxf(0.01, z)
+	return minf(top_y, _floor_cam_y())
+
+
+func _max_cam_y() -> float:
+	return _floor_cam_y()
 
 
 func _update_camera_fit() -> void:
@@ -1022,13 +1255,12 @@ func _update_camera_fit() -> void:
 
 func _clamp_camera() -> void:
 	var vis_w := _get_visible_world_width()
-	var vis_h := _get_visible_world_height()
 	if vis_w >= _world_width:
 		_cam_x = _world_width * 0.5
 	else:
 		_cam_x = clampf(_cam_x, vis_w * 0.5 - 10.0, _world_width - vis_w * 0.5 + 10.0)
 	var min_y := _min_cam_y()
-	var max_y := maxf(min_y, _world_height - vis_h * 0.42)
+	var max_y := _max_cam_y()
 	_cam_y = clampf(_cam_y, min_y, max_y)
 	_camera.position = Vector2(_cam_x, _cam_y)
 	if _minimap_ctrl:
@@ -1041,19 +1273,19 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 
 func _furnace_alcove_rect() -> Rect2:
 	var vp := get_viewport_rect().size
-	var h := _top_pad + 470.0
+	var h := _top_pad + 456.0
 	return Rect2(0.0, 0.0, vp.x, h)
 
 
 func _furnace_mouth_pos() -> Vector2:
 	var r := _furnace_alcove_rect()
-	return Vector2(r.size.x * 0.5, _top_pad + 295.0)
+	return Vector2(r.size.x * 0.5, _top_pad + 285.0)
 
 
 func _jar_rest_screen_pos() -> Vector2:
 	var vp := get_viewport_rect().size
-	# Rests cleanly on the sand right above the bottom bar on the left-center side
-	return Vector2(vp.x * 0.22, vp.y - _bot_pad - 290.0)
+	# Rests cleanly on the sand well above the Hint pill & Bottom Bar (zero overlap!)
+	return Vector2(vp.x * 0.20, vp.y - _bot_pad - 365.0)
 
 
 func _jar_screen_rect_at(center: Vector2) -> Rect2:
@@ -1064,7 +1296,7 @@ func _jar_screen_rect_at(center: Vector2) -> Rect2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _tree_overlay.visible or _relic_chamber.visible or _ending_parallax.visible or _settings_panel.visible or _reset_confirm_panel.visible:
+	if _tree_overlay.visible or _relic_chamber.visible or _ending_parallax.visible or _settings_backdrop.visible or _reset_backdrop.visible:
 		return
 	var st := _state.get_stats()
 	var now_ms := Time.get_ticks_msec()
@@ -1100,6 +1332,7 @@ func _unhandled_input(event: InputEvent) -> void:
 							FondoSaveManager.save_atomic(_state)
 							_reset_all_input_state()
 							_relic_chamber.open_chamber(rid)
+							_sync_overlay_visibility()
 							return
 				# 2. Check if user grabbed the physical Giara on the sand!
 				if bool(st["has_jar"]) and _jar_grains > 0:
@@ -1597,7 +1830,9 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 			has_uncovered = true
 			break
 
-	if _compact_warn_timer > 0.0:
+	if _pyramid_btn.visible:
+		_hint_lbl.visible = false
+	elif _compact_warn_timer > 0.0:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_COMPACT_SAND")
 	elif _state.is_pyramid_uncovered() and not _state.can_assemble_pyramid():
@@ -1628,7 +1863,7 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 		_hint_lbl.visible = false
 
 	if _debug_panel.visible:
-		var build_num := int(_cfg.get("app", {}).get("build_number", 7))
+		var build_num := int(_cfg.get("app", {}).get("build_number", 8))
 		_debug_label.text = "\n".join(PackedStringArray([
 			tr("DBG_FPS") % Engine.get_frames_per_second(),
 			tr("DBG_GRAINS") % [FondoGameState.format_int(int(sim_stats.get("remaining", 0))), FondoGameState.format_int(int(sim_stats.get("visible", 0))), str(int(sim_stats.get("awake", 0)))],
@@ -1640,19 +1875,25 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0.0, 0.0, _world_width, _world_height), Color("#261B13"), true)
+	draw_rect(Rect2(0.0, -900.0, _world_width, _world_height + 900.0), Color("#261B13"), true)
 
 	if _wall_tex != null:
 		var tile_w := 180.0
 		var tile_h := 240.0
-		var y := -300.0
+		var y := -960.0
 		while y < _world_height + 300.0:
 			draw_texture_rect(_wall_tex, Rect2(-tile_w, y, tile_w, tile_h), false)
 			draw_texture_rect(_wall_tex, Rect2(_world_width, y, tile_w, tile_h), false)
 			y += tile_h
+		var fx := -tile_w
+		while fx < _world_width + tile_w:
+			draw_texture_rect(_wall_tex, Rect2(fx, _world_height, tile_w, tile_h), false, Color(0.72, 0.64, 0.56, 1.0))
+			fx += tile_w
+		draw_line(Vector2(0.0, _world_height + 1.0), Vector2(_world_width, _world_height + 1.0), Color("#8B6846", 0.85), 3.0)
 	else:
-		draw_rect(Rect2(-240.0, -240.0, 240.0, _world_height + 480.0), Color("#4A3524"), true)
-		draw_rect(Rect2(_world_width, -240.0, 240.0, _world_height + 480.0), Color("#4A3524"), true)
+		draw_rect(Rect2(-240.0, -900.0, 240.0, _world_height + 1200.0), Color("#4A3524"), true)
+		draw_rect(Rect2(_world_width, -900.0, 240.0, _world_height + 1200.0), Color("#4A3524"), true)
+		draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 300.0), Color("#3B2A1C"), true)
 
 	# Monumental 2.5D Buried Sandstone Pyramid sitting solidly at the bottom of Sector 5!
 	# Because SandWorld excludes grains from the pyramid interior, the Pyramid is clearly visible at the bottom

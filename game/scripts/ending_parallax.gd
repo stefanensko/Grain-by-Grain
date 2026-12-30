@@ -1,11 +1,11 @@
 extends Control
 class_name FondoEndingParallax
 
-## Multi-layer illustrated parallax story player for FONDO.
-## Plays BOTH:
-##   - play_lore(): 3-slide parallax Lore Intro telling the myth of the Buried Pyramid & 8-fragment Solar Seal.
-##   - play_ending(): 3-slide parallax Ending sequence when inserting the assembled Relic into the Pyramid.
-## Uses Ken-Burns camera motion + live phone tilt/drag parallax + drifting golden sunbeams + 2-depth dust motes.
+## Dedicated full-screen multi-layer illustrated parallax story player for FONDO:
+## - Mounted on its own dedicated CanvasLayer with explicit set_anchors_and_offsets_preset(PRESET_FULL_RECT).
+## - Plays BOTH play_lore() (3-slide parallax Lore Intro) and play_ending() (3-slide Pyramid Finale).
+## - MarginContainer + VBoxContainer overlay guarantees Top Chapter/Salta bar and Bottom Narrative Card
+##   stay 100% inside safe screen bounds on every phone resolution with zero off-screen clipping.
 
 signal finished(chapter: String)
 
@@ -16,6 +16,7 @@ var _prev_slide_idx: int = -1
 var _slide_t: float = 0.0
 var _ui_font: Font
 var _canvas_ctrl: Control
+var _dots_ctrl: Control
 var _chapter_lbl: Label
 var _caption_lbl: Label
 var _next_btn: Button
@@ -31,13 +32,19 @@ var _rng := RandomNumberGenerator.new()
 const SLIDE_DUR := 7.5
 
 
+static func _fill_rect(c: Control) -> void:
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	c.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
 func setup(top_pad: float, bot_pad: float) -> void:
 	_rng.randomize()
 	_ui_font = load("res://assets/fonts/Fredoka.ttf") as Font
 	if _ui_font == null:
 		_ui_font = ThemeDB.fallback_font
 
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fill_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 
@@ -58,30 +65,44 @@ func setup(top_pad: float, bot_pad: float) -> void:
 			"phase": _rng.randf_range(0.0, TAU),
 		})
 
+	# Full-bleed parallax illustration & particle canvas
 	_canvas_ctrl = Control.new()
-	_canvas_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fill_rect(_canvas_ctrl)
 	_canvas_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
 	_canvas_ctrl.draw.connect(_draw_parallax)
 	_canvas_ctrl.gui_input.connect(_on_canvas_input)
 	add_child(_canvas_ctrl)
 
-	# Top bar: Chapter pill + Salta button
+	# Safe-area MarginContainer -> VBoxContainer so top & bottom UI NEVER go off-screen!
+	var safe_margin := MarginContainer.new()
+	_fill_rect(safe_margin)
+	safe_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe_margin.add_theme_constant_override("margin_left", 26)
+	safe_margin.add_theme_constant_override("margin_right", 26)
+	safe_margin.add_theme_constant_override("margin_top", int(top_pad + 12.0))
+	safe_margin.add_theme_constant_override("margin_bottom", int(bot_pad + 16.0))
+	add_child(safe_margin)
+
+	var page_vbox := VBoxContainer.new()
+	page_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page_vbox.add_theme_constant_override("separation", 14)
+	safe_margin.add_child(page_vbox)
+
+	# 1. Top bar: Chapter pill + Salta button
 	var top_bar := HBoxContainer.new()
-	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_left = 28
-	top_bar.offset_right = -28
-	top_bar.offset_top = top_pad + 6
-	top_bar.offset_bottom = top_pad + 86
+	top_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(top_bar)
+	page_vbox.add_child(top_bar)
 
 	var ch_pill := PanelContainer.new()
 	ch_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ch_pill.add_theme_stylebox_override("panel", _pill("#1C140DD8", 24, "#C7965888", 2, 18, 18, 10, 10))
+	ch_pill.add_theme_stylebox_override("panel", _pill("#1C140DE6", 28, "#C7965899", 2, 20, 20, 12, 12))
 	top_bar.add_child(ch_pill)
 
 	_chapter_lbl = Label.new()
-	_chapter_lbl.add_theme_font_size_override("font_size", 22)
+	_chapter_lbl.add_theme_font_size_override("font_size", 24)
 	_chapter_lbl.add_theme_color_override("font_color", Color("#F9D896"))
 	ch_pill.add_child(_chapter_lbl)
 
@@ -92,43 +113,54 @@ func setup(top_pad: float, bot_pad: float) -> void:
 
 	_skip_btn = Button.new()
 	_skip_btn.text = tr("STORY_SKIP")
-	_skip_btn.custom_minimum_size = Vector2(130, 66)
+	_skip_btn.custom_minimum_size = Vector2(154, 72)
 	_skip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_skip_btn.add_theme_font_size_override("font_size", 23)
-	_skip_btn.add_theme_stylebox_override("normal", _pill("#261C14D8", 28, "#7D624588", 1))
-	_skip_btn.add_theme_stylebox_override("pressed", _pill("#3F3023EE", 28, "#C79658", 1))
-	_skip_btn.add_theme_color_override("font_color", Color("#EFE2D2"))
+	_skip_btn.add_theme_font_size_override("font_size", 25)
+	_skip_btn.add_theme_stylebox_override("normal", _pill("#261C14EB", 36, "#9C7B56AA", 2))
+	_skip_btn.add_theme_stylebox_override("pressed", _pill("#3F3023F5", 36, "#F6B452", 2))
+	_skip_btn.add_theme_color_override("font_color", Color("#FFF6EB"))
 	_skip_btn.pressed.connect(_finish_now)
 	top_bar.add_child(_skip_btn)
 
-	# Bottom Glass Narrative Card
+	# 2. Open middle viewport spacer so the parallax illustrations fill the screen unobstructed
+	var mid_spacer := Control.new()
+	mid_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	page_vbox.add_child(mid_spacer)
+
+	# 3. Slide progress dots bar
+	_dots_ctrl = Control.new()
+	_dots_ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_dots_ctrl.custom_minimum_size = Vector2(0, 28)
+	_dots_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dots_ctrl.draw.connect(_draw_dots)
+	page_vbox.add_child(_dots_ctrl)
+
+	# 4. Bottom Glass Narrative Card
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", _pill("#17100BEC", 34, "#D9A96C99", 2, 28, 28, 24, 24))
-	card.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	card.offset_left = 26
-	card.offset_right = -26
-	card.offset_top = -(bot_pad + 356)
-	card.offset_bottom = -bot_pad
-	add_child(card)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", _pill("#17100BF0", 36, "#D9A96CAA", 2, 28, 28, 26, 26))
+	page_vbox.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 18)
+	vb.add_theme_constant_override("separation", 20)
 	card.add_child(vb)
 
 	_caption_lbl = Label.new()
 	_caption_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_caption_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_caption_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_caption_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_caption_lbl.custom_minimum_size = Vector2(0, 128)
 	_caption_lbl.add_theme_font_size_override("font_size", 27)
 	_caption_lbl.add_theme_color_override("font_color", Color("#FFF6EB"))
 	vb.add_child(_caption_lbl)
 
 	_next_btn = Button.new()
-	_next_btn.custom_minimum_size = Vector2(0, 90)
-	_next_btn.add_theme_font_size_override("font_size", 29)
-	_next_btn.add_theme_stylebox_override("normal", _pill("#F6B452", 32, "#FFE5A8", 2))
-	_next_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 32, "#F5BE69", 2))
+	_next_btn.custom_minimum_size = Vector2(0, 94)
+	_next_btn.add_theme_font_size_override("font_size", 30)
+	_next_btn.add_theme_stylebox_override("normal", _pill("#F6B452", 47, "#FFE5A8", 2))
+	_next_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 47, "#F5BE69", 2))
 	_next_btn.add_theme_color_override("font_color", Color("#261505"))
 	_next_btn.pressed.connect(_on_next)
 	vb.add_child(_next_btn)
@@ -195,6 +227,8 @@ func _refresh_caption() -> void:
 		_next_btn.text = tr("LORE_START") if _chapter == "lore" else tr("END_FREE_MODE")
 	else:
 		_next_btn.text = tr("STORY_NEXT")
+	if _dots_ctrl:
+		_dots_ctrl.queue_redraw()
 
 
 func _on_next() -> void:
@@ -229,7 +263,6 @@ func _process(delta: float) -> void:
 	var dt := minf(delta, 0.05)
 	_slide_t += dt
 
-	# Live gyroscope/gravity tilt parallax on mobile + spring return on drag
 	var g := Input.get_gravity()
 	if g.length() < 0.1:
 		g = Input.get_accelerometer()
@@ -249,6 +282,21 @@ func _process(delta: float) -> void:
 		_slide_t = 0.0
 		_refresh_caption()
 	_canvas_ctrl.queue_redraw()
+
+
+func _draw_dots() -> void:
+	var sz := _dots_ctrl.size
+	var n := _slides.size()
+	for i in range(n):
+		var dx := sz.x * 0.5 + (float(i) - float(n - 1) * 0.5) * 34.0
+		var active := (i == _slide_idx)
+		if active:
+			var pill := StyleBoxFlat.new()
+			pill.bg_color = Color("#F6B452")
+			pill.set_corner_radius_all(8)
+			_dots_ctrl.draw_style_box(pill, Rect2(dx - 15.0, sz.y * 0.5 - 7.0, 30.0, 14.0))
+		else:
+			_dots_ctrl.draw_circle(Vector2(dx, sz.y * 0.5), 6.0, Color("#B59E88", 0.72))
 
 
 func _draw_slide(idx: int, alpha: float, frac: float, parallax_shift: Vector2) -> void:
@@ -281,9 +329,9 @@ func _draw_parallax() -> void:
 
 	var frac := clampf(_slide_t / SLIDE_DUR, 0.0, 1.0)
 	var pshift := _tilt_offset + _drag_offset
-	var fade := clampf(_slide_t / 0.85, 0.0, 1.0)
+	var fade := 1.0 if _prev_slide_idx < 0 else clampf(_slide_t / 0.85, 0.0, 1.0)
 
-	# Layer 1: Background painted artwork with smooth crossfade & parallax drift
+	# Layer 1: Full-bleed background painted artwork with smooth crossfade & parallax drift
 	if _prev_slide_idx >= 0 and fade < 1.0:
 		_draw_slide(_prev_slide_idx, 1.0 - fade, 1.0, pshift * 0.65)
 	_draw_slide(_slide_idx, fade, frac, pshift * 0.65)
@@ -297,26 +345,18 @@ func _draw_parallax() -> void:
 			Vector2(bx - 160.0, sz.y + 40.0),
 			Vector2(bx - 330.0, sz.y + 40.0),
 		])
-		_canvas_ctrl.draw_colored_polygon(poly, Color("#FFE29C", 0.055))
+		_canvas_ctrl.draw_colored_polygon(poly, Color("#FFE29C", 0.06))
 
 	# Layer 3: Midground floating golden dust (2.2x parallax)
 	for d in _dust_mid:
 		var px := float(d["x"]) * sz.x + sin(_slide_t * 1.1 + float(d["phase"])) * 16.0 + pshift.x * 2.2
 		var py := float(d["y"]) * sz.y + pshift.y * 1.8
-		_canvas_ctrl.draw_circle(Vector2(px, py), float(d["r"]), Color("#FFE08A", 0.42))
+		_canvas_ctrl.draw_circle(Vector2(px, py), float(d["r"]), Color("#FFE08A", 0.45))
 
 	# Layer 4: Foreground bokeh sand/gold motes (3.6x parallax)
 	for d in _dust_fg:
 		var px := float(d["x"]) * sz.x + cos(_slide_t * 1.5 + float(d["phase"])) * 24.0 + pshift.x * 3.6
 		var py := float(d["y"]) * sz.y + pshift.y * 3.0
 		var r := float(d["r"])
-		_canvas_ctrl.draw_circle(Vector2(px, py), r * 1.9, Color("#F5B85C", 0.14))
-		_canvas_ctrl.draw_circle(Vector2(px, py), r, Color("#FFF0B8", 0.52))
-
-	# Slide progress dots centered above the narrative card
-	var dot_y := sz.y - 432.0
-	var n := _slides.size()
-	for i in range(n):
-		var dx := sz.x * 0.5 + (float(i) - float(n - 1) * 0.5) * 30.0
-		var active := (i == _slide_idx)
-		_canvas_ctrl.draw_circle(Vector2(dx, dot_y), 8.5 if active else 5.5, Color("#F6B452") if active else Color("#7A6756", 0.7))
+		_canvas_ctrl.draw_circle(Vector2(px, py), r * 1.9, Color("#F5B85C", 0.16))
+		_canvas_ctrl.draw_circle(Vector2(px, py), r, Color("#FFF0B8", 0.55))

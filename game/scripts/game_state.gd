@@ -27,6 +27,7 @@ var found_relics: Array = [] # Array of fragment IDs ("frag_1" .. "frag_8")
 var relic_seed: int = 42077
 var lore_seen: bool = false
 var lore_parallax_seen: bool = false
+var lore_v8_seen: bool = false
 var pyramid_exterior_freed: bool = false
 var ending_completed: bool = false
 var settings: Dictionary = {
@@ -92,6 +93,8 @@ func get_sector_relics(sector_idx: int, world_width: float, surface_y: float, wo
 		var dmin := float(rd.get("depth_min", 0.15))
 		var dmax := float(rd.get("depth_max", 0.80))
 		var y := surface_y + pile_h * rng.randf_range(dmin, dmax)
+		if sector_idx >= total_sectors - 1:
+			y = minf(y, maxf(surface_y + 48.0, world_height - 375.0))
 		out.append({
 			"id": rid,
 			"def": rd,
@@ -341,6 +344,7 @@ func to_dict() -> Dictionary:
 		"relic_seed": relic_seed,
 		"lore_seen": lore_seen,
 		"lore_parallax_seen": lore_parallax_seen,
+		"lore_v8_seen": lore_v8_seen,
 		"pyramid_exterior_freed": pyramid_exterior_freed,
 		"ending_completed": ending_completed,
 		"settings": settings.duplicate(),
@@ -358,6 +362,7 @@ func from_dict(d: Dictionary) -> void:
 	relic_seed = int(d.get("relic_seed", 42077))
 	lore_seen = bool(d.get("lore_seen", false))
 	lore_parallax_seen = bool(d.get("lore_parallax_seen", false))
+	lore_v8_seen = bool(d.get("lore_v8_seen", false))
 	pyramid_exterior_freed = bool(d.get("pyramid_exterior_freed", false))
 	ending_completed = bool(d.get("ending_completed", false))
 	var fr = d.get("found_relics", [])

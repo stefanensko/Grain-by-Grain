@@ -1,13 +1,10 @@
 extends Control
 class_name FondoRelicChamber
 
-## Full-screen dedicated Relics & Solar Seal page:
-## - Opaque high-craft obsidian-espresso screen matching the Nano Banana UI language.
-## - Interactive 8-wedge Pyramid Solar Seal assembly centerpiece.
-## - Active Permanent Powers summary strip.
-## - Scrollable full-screen gallery clearly showing:
-##     * Found Relics: custom golden emblem, Italian name, lore, and unique Permanent Power badge.
-##     * Unfound Relics: completely hidden shrouded mystery cards ("Reliquia nascosta", "Potenziamento: ???").
+## Dedicated full-screen Relics & Solar Seal page:
+## - Mounted on its own dedicated CanvasLayer with explicit set_anchors_and_offsets_preset(PRESET_FULL_RECT).
+## - VBoxContainer layout: Top Header -> 8-wedge Solar Seal Assembly Diagram -> Full-width ScrollContainer
+##   of Found Relics (with permanent powers) and Hidden Relics (shrouded mystery cards).
 
 signal closed
 
@@ -19,37 +16,46 @@ var _progress_lbl: Label
 var _highlight_id: String = ""
 
 
+static func _fill_rect(c: Control) -> void:
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	c.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
 func setup(state: FondoGameState, top_pad: float, bot_pad: float) -> void:
 	_state = state
 	_ui_font = load("res://assets/fonts/Fredoka.ttf") as Font
 	if _ui_font == null:
 		_ui_font = ThemeDB.fallback_font
 
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fill_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 
-	# 100% Opaque Full-Screen obsidian-espresso canvas
+	# 100% Opaque Full-Screen obsidian-espresso backdrop
 	var bg := ColorRect.new()
 	bg.color = Color("#120D0A")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fill_rect(bg)
 	add_child(bg)
 
-	# Matching Top Header Bar with warm bottom hairline divider
+	var page_vbox := VBoxContainer.new()
+	_fill_rect(page_vbox)
+	page_vbox.add_theme_constant_override("separation", 0)
+	add_child(page_vbox)
+
+	# 1. Top Header Bar with warm bottom hairline divider
 	var hdr_bg := PanelContainer.new()
-	hdr_bg.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	hdr_bg.offset_top = 0
-	hdr_bg.offset_bottom = top_pad + 138
+	hdr_bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var hst := StyleBoxFlat.new()
 	hst.bg_color = Color("#16100C")
-	hst.border_color = Color("#3A2E25")
+	hst.border_color = Color("#342820")
 	hst.border_width_bottom = 2
 	hst.content_margin_left = 30
 	hst.content_margin_right = 30
-	hst.content_margin_top = int(top_pad)
-	hst.content_margin_bottom = 18
+	hst.content_margin_top = int(top_pad + 10.0)
+	hst.content_margin_bottom = 20
 	hdr_bg.add_theme_stylebox_override("panel", hst)
-	add_child(hdr_bg)
+	page_vbox.add_child(hdr_bg)
 
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 14)
@@ -74,11 +80,11 @@ func setup(state: FondoGameState, top_pad: float, bot_pad: float) -> void:
 
 	var close_btn := Button.new()
 	close_btn.text = tr("RELIC_CLOSE")
-	close_btn.custom_minimum_size = Vector2(146, 74)
+	close_btn.custom_minimum_size = Vector2(148, 74)
 	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close_btn.add_theme_font_size_override("font_size", 26)
-	close_btn.add_theme_stylebox_override("normal", _pill("#352C25", 34, "#5E5044", 1))
-	close_btn.add_theme_stylebox_override("pressed", _pill("#4B3F35", 34, "#85715F", 1))
+	close_btn.add_theme_stylebox_override("normal", _pill("#352C25", 37, "#5E5044", 1))
+	close_btn.add_theme_stylebox_override("pressed", _pill("#4B3F35", 37, "#85715F", 1))
 	close_btn.add_theme_color_override("font_color", Color("#FFF6EB"))
 	close_btn.pressed.connect(func():
 		visible = false
@@ -86,29 +92,39 @@ func setup(state: FondoGameState, top_pad: float, bot_pad: float) -> void:
 	)
 	hdr.add_child(close_btn)
 
-	# Full-screen body below header
+	# 2. Padded Full-Screen Body below Header
+	var body_margin := MarginContainer.new()
+	body_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_margin.add_theme_constant_override("margin_left", 26)
+	body_margin.add_theme_constant_override("margin_right", 26)
+	body_margin.add_theme_constant_override("margin_top", 20)
+	body_margin.add_theme_constant_override("margin_bottom", int(bot_pad + 14.0))
+	page_vbox.add_child(body_margin)
+
 	var vbox := VBoxContainer.new()
-	vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	vbox.offset_top = top_pad + 154
-	vbox.offset_bottom = -bot_pad - 8
-	vbox.offset_left = 26
-	vbox.offset_right = -26
-	vbox.add_theme_constant_override("separation", 16)
-	add_child(vbox)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 18)
+	body_margin.add_child(vbox)
 
 	# Visual 8-piece Solar Seal Assembly Diagram
 	var seal_panel := PanelContainer.new()
-	seal_panel.custom_minimum_size = Vector2(0, 330)
+	seal_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seal_panel.custom_minimum_size = Vector2(0, 320)
 	seal_panel.add_theme_stylebox_override("panel", _pill("#1A130E", 32, "#4F3B28", 2, 14, 14, 14, 14))
 	vbox.add_child(seal_panel)
 
 	_seal_ctrl = Control.new()
-	_seal_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_seal_ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_seal_ctrl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_seal_ctrl.custom_minimum_size = Vector2(0, 290)
 	_seal_ctrl.draw.connect(_draw_solar_seal)
 	seal_panel.add_child(_seal_ctrl)
 
 	# Full-screen scrollable gallery of Found Relics + Hidden Relics
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vbox.add_child(scroll)
@@ -151,7 +167,6 @@ func refresh() -> void:
 	for ch in _list_vbox.get_children():
 		ch.queue_free()
 
-	# Section 1: Found Relics (with name, lore, and permanent passive power!)
 	var found_list: Array = []
 	var hidden_list: Array = []
 	for i in range(_state.relic_defs.size()):
@@ -185,6 +200,7 @@ func _add_relic_card(idx: int, rd: Dictionary, owned: bool) -> void:
 	var is_hl := owned and (rid == _highlight_id)
 
 	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bg_hex := "#362717" if is_hl else ("#231A13" if owned else "#17120E")
 	var brd_hex := "#FFE28A" if is_hl else ("#D49B4E" if owned else "#30261F")
 	card.add_theme_stylebox_override("panel", _pill(bg_hex, 28, brd_hex, 2 if (owned or is_hl) else 1, 20, 20, 16, 16))
@@ -194,7 +210,6 @@ func _add_relic_card(idx: int, rd: Dictionary, owned: bool) -> void:
 	row.add_theme_constant_override("separation", 18)
 	card.add_child(row)
 
-	# Left emblem badge (golden relic icon when found, dark shrouded ? silhouette when hidden)
 	var badge := Control.new()
 	badge.custom_minimum_size = Vector2(84, 84)
 	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -244,7 +259,6 @@ func _draw_relic_emblem(ctrl: Control, idx: int, owned: bool) -> void:
 		ctrl.draw_circle(c, r + 4.0, Color("#F5B85C", 0.16))
 		ctrl.draw_circle(c, r, Color("#3B2A18"))
 		ctrl.draw_arc(c, r, 0.0, TAU, 24, Color("#F6C36E"), 3.0, true)
-		# Unique sacred wedge glyph per fragment
 		var pts := PackedVector2Array()
 		var sides := 3 + (idx % 4)
 		for k in range(sides):
@@ -268,12 +282,10 @@ func _draw_solar_seal() -> void:
 	var n := maxi(1, _state.relic_defs.size())
 
 	var frac := float(_state.found_relics.size()) / float(n)
-	# Warm ambient golden halo behind the Seal
 	_seal_ctrl.draw_circle(c, r_outer * 1.24, Color("#F5B85C", 0.06 + 0.16 * frac))
 	_seal_ctrl.draw_circle(c, r_outer * 1.06, Color("#241B14"))
 	_seal_ctrl.draw_arc(c, r_outer * 1.06, 0.0, TAU, 36, Color("#5A4531"), 2.5, true)
 
-	# 8 interlocking wedge fragments
 	for i in range(n):
 		var rd: Dictionary = _state.relic_defs[i]
 		var owned := _state.has_relic(str(rd["id"]))
@@ -300,7 +312,6 @@ func _draw_solar_seal() -> void:
 			var qsz := _ui_font.get_string_size("?", HORIZONTAL_ALIGNMENT_CENTER, -1, 18)
 			_seal_ctrl.draw_string(_ui_font, cp + Vector2(-qsz.x * 0.5, 6.0), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#5A4D42"))
 
-	# Center medallion
 	_seal_ctrl.draw_circle(c, r_inner * 0.88, Color("#342416") if frac < 1.0 else Color("#F9D276"))
 	_seal_ctrl.draw_arc(c, r_inner * 0.88, 0.0, TAU, 24, Color("#F5C16C"), 3.5, true)
 	var txt := "%d/%d" % [_state.found_relics.size(), n]

@@ -1,12 +1,11 @@
 extends Control
 class_name FondoTreeOverlay
 
-## 1:1 visual recreation of the Nano Banana Upgrade Tree mockup:
-## Full-bleed warm espresso ambient glow canvas with subtle dot-matrix grid,
-## gold coin emblem header + hairline divider, glowing central FONDO solar wheel,
-## luminous organic S-curved branches (dashed when locked), multi-layer neon bloom
-## squircle skill cards with docked Liv. X/Y pills, corner padlocks, pinch-zoom & pan,
-## and Material 3 Expressive bottom detail card.
+## Dedicated full-screen Upgrade Tree page (1:1 Nano Banana mockup):
+## - Mounted on its own dedicated CanvasLayer with explicit full-rect anchors & zeroed offsets.
+## - Clean VBoxContainer layout: Top Header (with gold coin emblem + hairline divider) ->
+##   Clipped Interactive Radial Skill-Tree Map -> Bottom Material 3 Expressive Detail Card.
+## - Guaranteed zero off-screen elements and zero overlap with gameplay HUD.
 
 signal closed
 signal purchased(node_id: String)
@@ -39,6 +38,12 @@ const NODE_HALF := 52.0
 const TAP_SLOP_PX := 34.0
 
 
+static func _fill_rect(c: Control) -> void:
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	c.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+
 func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad: float) -> void:
 	_state = state
 	_theme_cfg = theme_cfg
@@ -46,39 +51,35 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 	if _ui_font == null:
 		_ui_font = ThemeDB.fallback_font
 
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fill_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 
-	# Full-bleed warm espresso backdrop
+	# 100% Opaque warm-espresso backdrop (dedicated fullscreen page)
 	var bg := ColorRect.new()
 	bg.color = Color("#120D0A")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fill_rect(bg)
 	add_child(bg)
 
-	# Full-bleed interactive skill-tree canvas underneath header & bottom card
-	_canvas_ctrl = Control.new()
-	_canvas_ctrl.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_canvas_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
-	_canvas_ctrl.draw.connect(_draw_tree)
-	_canvas_ctrl.gui_input.connect(_on_canvas_input)
-	add_child(_canvas_ctrl)
+	# Master vertical page layout: Header -> Clipped Tree Map -> Bottom Info Card
+	var page_vbox := VBoxContainer.new()
+	_fill_rect(page_vbox)
+	page_vbox.add_theme_constant_override("separation", 0)
+	add_child(page_vbox)
 
-	# Top Header Bar with subtle dark scrim + warm bottom hairline divider (matches mockup!)
+	# 1. Top Header Bar with warm bottom hairline divider (1:1 Nano Banana mockup)
 	var hdr_bg := PanelContainer.new()
-	hdr_bg.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	hdr_bg.offset_top = 0
-	hdr_bg.offset_bottom = top_pad + 138
+	hdr_bg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var hst := StyleBoxFlat.new()
-	hst.bg_color = Color("#16100CEB")
-	hst.border_color = Color("#3A2E25")
+	hst.bg_color = Color("#16100C")
+	hst.border_color = Color("#342820")
 	hst.border_width_bottom = 2
 	hst.content_margin_left = 30
 	hst.content_margin_right = 30
-	hst.content_margin_top = int(top_pad)
-	hst.content_margin_bottom = 18
+	hst.content_margin_top = int(top_pad + 10.0)
+	hst.content_margin_bottom = 20
 	hdr_bg.add_theme_stylebox_override("panel", hst)
-	add_child(hdr_bg)
+	page_vbox.add_child(hdr_bg)
 
 	var hdr := HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 14)
@@ -105,7 +106,7 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 	# Gold Coin Emblem Pill matching mockup
 	var coin_pill := PanelContainer.new()
 	coin_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	coin_pill.add_theme_stylebox_override("panel", _pill("#2B2014", 34, "#8E6937", 2, 16, 20, 12, 12))
+	coin_pill.add_theme_stylebox_override("panel", _pill("#2B2014", 36, "#8E6937", 2, 16, 20, 12, 12))
 	hdr.add_child(coin_pill)
 
 	var coin_row := HBoxContainer.new()
@@ -132,11 +133,11 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 
 	var close_btn := Button.new()
 	close_btn.text = tr("TREE_CLOSE")
-	close_btn.custom_minimum_size = Vector2(146, 74)
+	close_btn.custom_minimum_size = Vector2(148, 74)
 	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close_btn.add_theme_font_size_override("font_size", 26)
-	close_btn.add_theme_stylebox_override("normal", _pill("#352C25", 34, "#5E5044", 1))
-	close_btn.add_theme_stylebox_override("pressed", _pill("#4B3F35", 34, "#85715F", 1))
+	close_btn.add_theme_stylebox_override("normal", _pill("#352C25", 37, "#5E5044", 1))
+	close_btn.add_theme_stylebox_override("pressed", _pill("#4B3F35", 37, "#85715F", 1))
 	close_btn.add_theme_color_override("font_color", Color("#FFF6EB"))
 	close_btn.pressed.connect(func():
 		reset_input_state()
@@ -145,15 +146,29 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 	)
 	hdr.add_child(close_btn)
 
-	# Bottom Material 3 Expressive Info Card matching Nano Banana mockup 1:1
+	# 2. Clipped Interactive Skill-Tree Canvas (occupies the entire center of the page)
+	_canvas_ctrl = Control.new()
+	_canvas_ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_canvas_ctrl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_canvas_ctrl.clip_contents = true
+	_canvas_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
+	_canvas_ctrl.draw.connect(_draw_tree)
+	_canvas_ctrl.gui_input.connect(_on_canvas_input)
+	page_vbox.add_child(_canvas_ctrl)
+
+	# 3. Bottom Material 3 Expressive Detail Card cleanly padded above Android gesture bar
+	var bot_wrap := MarginContainer.new()
+	bot_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bot_wrap.add_theme_constant_override("margin_left", 26)
+	bot_wrap.add_theme_constant_override("margin_right", 26)
+	bot_wrap.add_theme_constant_override("margin_top", 8)
+	bot_wrap.add_theme_constant_override("margin_bottom", int(bot_pad + 14.0))
+	page_vbox.add_child(bot_wrap)
+
 	var card := PanelContainer.new()
-	card.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	card.offset_left = 26
-	card.offset_right = -26
-	card.offset_bottom = -bot_pad - 8
-	card.offset_top = -(bot_pad + 392)
-	card.add_theme_stylebox_override("panel", _pill("#201813F5", 38, "#4D3D30", 2, 28, 28, 24, 24))
-	add_child(card)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", _pill("#201813", 38, "#4D3D30", 2, 28, 28, 24, 24))
+	bot_wrap.add_child(card)
 
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 14)
@@ -180,6 +195,7 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 
 	_info_desc = Label.new()
 	_info_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_desc.custom_minimum_size = Vector2(0, 64)
 	_info_desc.add_theme_font_size_override("font_size", 25)
 	_info_desc.add_theme_color_override("font_color", Color("#CFC0AF"))
 	cv.add_child(_info_desc)
@@ -194,10 +210,6 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 	_info_diff.add_theme_font_size_override("font_size", 26)
 	_info_diff.add_theme_color_override("font_color", Color("#FAD282"))
 	diff_pill.add_child(_info_diff)
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cv.add_child(spacer)
 
 	_buy_btn = Button.new()
 	_buy_btn.custom_minimum_size = Vector2(0, 96)
@@ -243,9 +255,9 @@ func open_tree() -> void:
 				break
 	if not pick.is_empty():
 		_selected_id = pick
-	# Frame the iconic 5-branch radial skill tree cleanly between the header and detail card
-	_zoom = 0.78
-	_pan = Vector2(0.0, -95.0)
+	# Center FONDO cleanly inside the dedicated middle map viewport!
+	_zoom = 0.95
+	_pan = Vector2(0.0, 20.0)
 	refresh()
 
 
@@ -292,15 +304,15 @@ func _draw_tree() -> void:
 	if _state == null:
 		return
 	var sz := _canvas_ctrl.size
-	var root_pos := _canvas_ctrl.size * 0.5 + _pan
+	var root_pos := sz * 0.5 + _pan
 
-	# Soft warm golden radial ambient glow matching Nano Banana mockup
-	for glow_pair in [[520.0, 0.032], [360.0, 0.045], [220.0, 0.055]]:
+	# Warm golden ambient radial glow behind central FONDO medallion (1:1 Nano Banana mockup)
+	for glow_pair in [[560.0, 0.032], [380.0, 0.048], [230.0, 0.060]]:
 		_canvas_ctrl.draw_circle(root_pos, float(glow_pair[0]) * _zoom, Color("#C47D32", float(glow_pair[1])))
-	_canvas_ctrl.draw_circle(Vector2(sz.x * 0.88, sz.y * 0.14), 380.0, Color("#B5722B", 0.045))
+	_canvas_ctrl.draw_circle(Vector2(sz.x * 0.88, sz.y * 0.08), 380.0, Color("#B5722B", 0.045))
 
 	# Subtle warm espresso dot-matrix grid
-	var step := 44.0 * _zoom
+	var step := maxf(20.0, 44.0 * _zoom)
 	var ox := fmod(_pan.x + sz.x * 0.5, step)
 	var oy := fmod(_pan.y + sz.y * 0.5, step)
 	if ox < 0.0:
@@ -311,7 +323,7 @@ func _draw_tree() -> void:
 	while gx < sz.x:
 		var gy := oy
 		while gy < sz.y:
-			_canvas_ctrl.draw_circle(Vector2(gx, gy), 1.8, Color("#2E231A"))
+			_canvas_ctrl.draw_circle(Vector2(gx, gy), 1.9, Color("#2E231A"))
 			gy += step
 		gx += step
 
@@ -328,14 +340,14 @@ func _draw_tree() -> void:
 		var owned := _state.lv(str(n["id"])) > 0
 		var unl := _state.is_unlocked(str(n["id"]))
 		if owned:
-			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.12), 24.0 * _zoom, true)
-			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.28), 13.0 * _zoom, true)
+			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.13), 24.0 * _zoom, true)
+			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.30), 13.0 * _zoom, true)
 			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.96), 5.2 * _zoom, true)
 		elif unl:
-			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.14), 13.0 * _zoom, true)
-			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.52), 4.2 * _zoom, true)
+			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.15), 13.0 * _zoom, true)
+			_canvas_ctrl.draw_polyline(pts, Color(b_hex, 0.55), 4.4 * _zoom, true)
 		else:
-			_draw_dashed_curve(pts, Color("#4D4036", 0.60), 3.0 * _zoom)
+			_draw_dashed_curve(pts, Color("#4D4036", 0.62), 3.0 * _zoom)
 
 	# 2. Neon-bloom squircle skill cards matching Nano Banana mockup 1:1
 	for n in _state.nodes:
@@ -375,7 +387,7 @@ func _draw_tree() -> void:
 			border = Color("#3A3028")
 			fg = Color("#63574D")
 
-		# Multi-layer soft neon outer bloom (4 soft concentric rings!)
+		# Multi-layer soft neon outer bloom
 		if is_root or cur_lv > 0 or aff or is_sel:
 			var base_a := 0.22 if (is_sel or aff) else (0.16 if is_root else 0.12)
 			for ring in [[22.0, 0.24], [15.0, 0.42], [9.0, 0.70], [4.5, 1.0]]:
@@ -385,11 +397,11 @@ func _draw_tree() -> void:
 				var pad: float = float(ring[0]) * _zoom
 				_canvas_ctrl.draw_style_box(gs, Rect2(pos - Vector2(h + pad, h + pad), Vector2((h + pad) * 2.0, (h + pad) * 2.0)))
 
-		# Double outer highlight frame on currently selected node (like Cucchiaino in mockup!)
+		# Double outer highlight frame on currently selected node
 		if is_sel and not is_root:
 			var sel_st := StyleBoxFlat.new()
 			sel_st.bg_color = Color(0, 0, 0, 0)
-			sel_st.border_color = Color(bcol.lightened(0.35), 0.72)
+			sel_st.border_color = Color(bcol.lightened(0.35), 0.75)
 			sel_st.set_border_width_all(maxi(2, int(round(2.5 * _zoom))))
 			sel_st.set_corner_radius_all(int(round(30.0 * _zoom)))
 			var spad := 10.0 * _zoom
@@ -403,7 +415,6 @@ func _draw_tree() -> void:
 		_canvas_ctrl.draw_style_box(node_st, Rect2(pos - Vector2(h, h), Vector2(h * 2.0, h * 2.0)))
 
 		if is_root:
-			# Center FONDO solar wheel medallion matching mockup 1:1
 			var sc := pos + Vector2(0, -12.0 * _zoom)
 			var sr := 21.0 * _zoom
 			_canvas_ctrl.draw_arc(sc, sr, 0.0, TAU, 24, fg, 3.2 * _zoom, true)
@@ -417,7 +428,6 @@ func _draw_tree() -> void:
 		else:
 			_draw_vector_icon(pos + Vector2(0, -5.0 * _zoom), 24.0 * _zoom, str(n.get("icon", "")), fg)
 
-			# Level pill tag cleanly docked ON the bottom edge of the squircle (exact match to mockup!)
 			var lv_txt := "Liv. %d/%d" % [cur_lv, max_lv]
 			var bsize := maxi(11, int(round(14.5 * _zoom)))
 			var lsz := _ui_font.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, bsize)
@@ -432,7 +442,6 @@ func _draw_tree() -> void:
 			var lcol := Color("#1D1206") if lit else Color("#9C8E80")
 			_canvas_ctrl.draw_string(_ui_font, bp + Vector2(-lsz.x * 0.5, bsize * 0.30), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, bsize, lcol)
 
-			# Circular corner padlock badge on locked nodes (never duplicates icon!)
 			if not unl:
 				var lp := pos + Vector2(h - 4.0 * _zoom, -h + 4.0 * _zoom)
 				_canvas_ctrl.draw_circle(lp, 14.0 * _zoom, Color("#312720"))
@@ -639,13 +648,13 @@ func _update_info_card() -> void:
 	if _state.is_maxed(_selected_id):
 		_buy_btn.text = tr("TREE_MAXED")
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 32))
+		_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 48))
 		_buy_btn.add_theme_color_override("font_disabled_color", Color("#8F8275"))
 	elif not _state.is_unlocked(_selected_id):
 		var pname := tr(str(_state.nodes_by_id[str(n["parent"])]["name_key"]))
 		_buy_btn.text = tr("TREE_LOCKED") % pname
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#261F1A", 32))
+		_buy_btn.add_theme_stylebox_override("disabled", _pill("#261F1A", 48))
 		_buy_btn.add_theme_color_override("font_disabled_color", Color("#7C7064"))
 	else:
 		var cost := _state.cost_of(_selected_id)
@@ -653,11 +662,11 @@ func _update_info_card() -> void:
 		var can := _state.can_buy(_selected_id)
 		_buy_btn.disabled = not can
 		if can:
-			_buy_btn.add_theme_stylebox_override("normal", _pill("#F6B452", 34, "#FFE5A8", 2))
-			_buy_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 34, "#F5BE69", 2))
+			_buy_btn.add_theme_stylebox_override("normal", _pill("#F6B452", 48, "#FFE5A8", 2))
+			_buy_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 48, "#F5BE69", 2))
 			_buy_btn.add_theme_color_override("font_color", Color("#261505"))
 		else:
-			_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 32))
+			_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 48))
 			_buy_btn.add_theme_color_override("font_disabled_color", Color("#988B7D"))
 
 
