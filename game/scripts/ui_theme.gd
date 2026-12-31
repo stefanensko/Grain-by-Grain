@@ -324,7 +324,7 @@ static func draw_deity_emblem(ctrl: CanvasItem, c: Vector2, r: float, idx: int, 
 			ctrl.draw_line(c + Vector2(-r * 0.76, -r * 0.42), c + Vector2(r * 0.76, -r * 0.42), col, lw * 1.25, true)
 			# Left & right pans
 			for s in [-1.0, 1.0]:
-				var px := c.x + s * r * 0.66
+				var px: float = c.x + float(s) * r * 0.66
 				ctrl.draw_line(Vector2(px, c.y - r * 0.42), Vector2(px - r * 0.20, c.y + r * 0.18), col, lw * 0.75, true)
 				ctrl.draw_line(Vector2(px, c.y - r * 0.42), Vector2(px + r * 0.20, c.y + r * 0.18), col, lw * 0.75, true)
 				ctrl.draw_arc(Vector2(px, c.y + r * 0.18), r * 0.24, 0.0, PI, 10, col, lw * 1.25, true)
