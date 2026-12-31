@@ -201,3 +201,27 @@ TUT_STEP_2,"TUTORIAL 2/3 • Trascina la sabbia raccolta fin dentro la Fornace 3
 TUT_STEP_3,"TUTORIAL 3/3 • Tocca 'Albero' e riscatta GRATIS l'aumento di velocità!"
 TUT_TREE_BANNER,"TUTORIAL • Tocca 'Dita svelte I' a destra e premi Riscatta GRATIS!"
 TUT_COMPLETE,"Tutorial completato! Scava negli strati, libera le 8 Reliquie e raggiungi la Piramide!"
+BRANCH_FURNACE,Fornace
+BRANCH_GEO,Geologia
+N_MANTICE_NAME,Mantice di bronzo
+N_MANTICE_DESC,"Soffia aria calda nella Fornace 3D: +18% valore di ogni fusione."
+N_CROGIOLO_NAME,Crogiolo fuso
+N_CROGIOLO_DESC,"Raffina la sabbia a pieno carico (mano o Giara piena): +12% incasso bonus."
+N_SCORIE_NAME,Scorie d'oro
+N_SCORIE_DESC,"Le alte temperature separano pagliuzze preziose: +2% probabilità oro in Fornace."
+N_SCALPELLO_NAME,Scalpello sismico
+N_SCALPELLO_DESC,"Incide gli strati compatti: −9% durezza del terreno su tutto il pozzo."
+N_VENA_NAME,Vene profonde
+N_VENA_DESC,"Estrae minerali puri dagli strati profondi: +15% valore dallo Strato 2 al Basalto."
+N_RISONANZA_NAME,Risonanza
+N_RISONANZA_DESC,"Vibrazione armonica del terreno: +12% raggio di raccolta."
+N_MERCATO_NAME,Mercante del canyon
+N_MERCATO_DESC,"Vende il vetro fuso alle carovane: +25% monete globali."
+N_BUSSOLA_NAME,Bussola solare
+N_BUSSOLA_DESC,"Amplifica la risonanza delle 8 Reliquie: +10% bonus a tutti i poteri delle Reliquie."
+RELIC_TAP_HINT,"Tocca uno degli 8 quadratini attorno al Sigillo per ispezionare il frammento"
+RELIC_LOC_HINT,"Sepolta nel Settore %d/5 — scava tutti i granelli sopra di lei per liberarla."
+RELIC_ALL_FOUND,"Tutti gli 8 frammenti del Sigillo sono stati ricomposti! Scava fino alla Piramide in Settore 5."
+END_4,"Il Sigillo del Sole splende ora per sempre sul Fondo. Sei diventato il Custode della Piramide: continua a scavare in Modalità Libera con un bonus permanente del +25% al valore di ogni granello!"
+END_REPLAY_BTN,"Rivedi il Finale (Parallasse)"
+HUD_GUARDIAN_BADGE,"★ Custode della Piramide (+25%)"

@@ -140,6 +140,7 @@ var _set_haptics_btn: Button
 var _set_motion_btn: Button
 var _set_grav_btn: Button
 var _set_debug_btn: Button
+var _set_replay_end_btn: Button
 var _snd_icon_ctrl: Control
 var _update_panel: PanelContainer
 var _update_label: Label
@@ -462,8 +463,7 @@ func _setup_ui() -> void:
 	var set_btn := Button.new()
 	set_btn.custom_minimum_size = Vector2(92, 92)
 	set_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	set_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE8", 46, "#D9A96C88", 2, 10))
-	set_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF5", 46, "#F4C27A", 2, 4))
+	FondoUI.apply_bronze_button(set_btn, 18, 0, 0)
 	set_btn.pressed.connect(func():
 		_refresh_settings_labels()
 		_settings_backdrop.visible = not _settings_backdrop.visible
@@ -483,12 +483,7 @@ func _setup_ui() -> void:
 	var wallet_panel := PanelContainer.new()
 	wallet_panel.custom_minimum_size = Vector2(540, 120)
 	wallet_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var wst := _pill("#261B13F0", 60, "#C7965899", 2, 12)
-	wst.content_margin_left = 30
-	wst.content_margin_right = 30
-	wst.content_margin_top = 10
-	wst.content_margin_bottom = 10
-	wallet_panel.add_theme_stylebox_override("panel", wst)
+	wallet_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(18, 28, 10))
 	top_bar.add_child(wallet_panel)
 
 	var wv := VBoxContainer.new()
@@ -499,7 +494,7 @@ func _setup_ui() -> void:
 	_coins_lbl = Label.new()
 	_coins_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_coins_lbl.add_theme_font_size_override("font_size", 42)
-	_coins_lbl.add_theme_color_override("font_color", Color("#FCE0A2"))
+	_coins_lbl.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
 	wv.add_child(_coins_lbl)
 
 	_progress_bar = ProgressBar.new()
@@ -508,11 +503,13 @@ func _setup_ui() -> void:
 	_progress_bar.show_percentage = false
 	_progress_bar.custom_minimum_size = Vector2(0, 12)
 	var pbg := StyleBoxFlat.new()
-	pbg.bg_color = Color("#17100A")
-	pbg.set_corner_radius_all(6)
+	pbg.bg_color = Color("#120C08")
+	pbg.set_corner_radius_all(4)
+	pbg.border_width_top = 1
+	pbg.border_color = Color("#3F2E20")
 	var pfg := StyleBoxFlat.new()
-	pfg.bg_color = Color("#F5BA5E")
-	pfg.set_corner_radius_all(6)
+	pfg.bg_color = FondoUI.COL_GOLD_BODY
+	pfg.set_corner_radius_all(4)
 	_progress_bar.add_theme_stylebox_override("background", pbg)
 	_progress_bar.add_theme_stylebox_override("fill", pfg)
 	wv.add_child(_progress_bar)
@@ -520,7 +517,7 @@ func _setup_ui() -> void:
 	_left_lbl = Label.new()
 	_left_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_left_lbl.add_theme_font_size_override("font_size", 20)
-	_left_lbl.add_theme_color_override("font_color", Color(txt2))
+	_left_lbl.add_theme_color_override("font_color", FondoUI.COL_TEXT_SUB)
 	wv.add_child(_left_lbl)
 
 	var right_sp := Control.new()
@@ -531,8 +528,7 @@ func _setup_ui() -> void:
 	var snd_btn := Button.new()
 	snd_btn.custom_minimum_size = Vector2(92, 92)
 	snd_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	snd_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE8", 46, "#D9A96C88", 2, 10))
-	snd_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF5", 46, "#F4C27A", 2, 4))
+	FondoUI.apply_bronze_button(snd_btn, 18, 0, 0)
 	snd_btn.pressed.connect(func():
 		_state.settings["audio"] = not bool(_state.settings.get("audio", true))
 		_apply_settings()
@@ -561,12 +557,11 @@ func _setup_ui() -> void:
 
 	_relic_btn = Button.new()
 	_relic_btn.text = tr("HUD_BTN_RELICS") % 0
-	_relic_btn.custom_minimum_size = Vector2(182, 62)
+	_relic_btn.custom_minimum_size = Vector2(186, 62)
 	_relic_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_relic_btn.add_theme_font_size_override("font_size", 22)
-	_relic_btn.add_theme_stylebox_override("normal", _pill("#2C1F14F0", 31, "#E8B45EAA", 2, 8))
-	_relic_btn.add_theme_stylebox_override("pressed", _pill("#4C341EF8", 31, "#FFE082", 2, 4))
-	_relic_btn.add_theme_color_override("font_color", Color("#FCE0A2"))
+	FondoUI.apply_bronze_button(_relic_btn, 14, 14, 8)
+	_relic_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
 	_relic_btn.pressed.connect(func():
 		_reset_all_input_state()
 		_relic_chamber.open_chamber()
@@ -579,10 +574,10 @@ func _setup_ui() -> void:
 	_stratum_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_stratum_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stratum_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_stratum_lbl.custom_minimum_size = Vector2(0, 56)
+	_stratum_lbl.custom_minimum_size = Vector2(0, 58)
 	_stratum_lbl.add_theme_font_size_override("font_size", 21)
-	_stratum_lbl.add_theme_color_override("font_color", Color("#FCE0A2"))
-	_stratum_lbl.add_theme_stylebox_override("normal", _pill("#261B12EC", 28, "#C7965880", 2, 6))
+	_stratum_lbl.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
+	_stratum_lbl.add_theme_stylebox_override("normal", FondoUI.plate_inset(12, 14, 8))
 	sub_bar.add_child(_stratum_lbl)
 
 	_zoom_btn = Button.new()
@@ -590,13 +585,12 @@ func _setup_ui() -> void:
 	_zoom_btn.custom_minimum_size = Vector2(92, 62)
 	_zoom_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_zoom_btn.add_theme_font_size_override("font_size", 25)
-	_zoom_btn.add_theme_stylebox_override("normal", _pill("#2C1F14F0", 31, "#D9A96C88", 2, 8))
-	_zoom_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF5", 31, "#F4C27A", 2, 4))
-	_zoom_btn.add_theme_color_override("font_color", Color("#F9D896"))
+	FondoUI.apply_bronze_button(_zoom_btn, 14, 10, 8)
+	_zoom_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
 	_zoom_btn.pressed.connect(_on_cycle_zoom)
 	sub_bar.add_child(_zoom_btn)
 
-	# Quick Shaft Elevator Pills (appear ONLY when 3D Furnace is off-screen above, or Dig frontier is off-screen below!)
+	# Quick Shaft Elevator Slabs (appear ONLY when 3D Furnace is off-screen above, or Dig frontier is off-screen below!)
 	_to_furnace_btn = Button.new()
 	_to_furnace_btn.visible = false
 	_to_furnace_btn.text = tr("HUD_BTN_TO_FURNACE")
@@ -604,14 +598,12 @@ func _setup_ui() -> void:
 	_to_furnace_btn.anchor_right = 0.5
 	_to_furnace_btn.anchor_top = 0.0
 	_to_furnace_btn.anchor_bottom = 0.0
-	_to_furnace_btn.offset_left = -126
-	_to_furnace_btn.offset_right = 126
+	_to_furnace_btn.offset_left = -132
+	_to_furnace_btn.offset_right = 132
 	_to_furnace_btn.offset_top = _top_hud_bottom_y() + 10.0
 	_to_furnace_btn.offset_bottom = _top_hud_bottom_y() + 74.0
 	_to_furnace_btn.add_theme_font_size_override("font_size", 24)
-	_to_furnace_btn.add_theme_stylebox_override("normal", _pill("#4D2B14F2", 32, "#FFB85C", 2, 10))
-	_to_furnace_btn.add_theme_stylebox_override("pressed", _pill("#6E3D1BF8", 32, "#FFE082", 2, 4))
-	_to_furnace_btn.add_theme_color_override("font_color", Color("#FFE5A3"))
+	FondoUI.apply_gold_button(_to_furnace_btn, 14, 16, 8)
 	_to_furnace_btn.pressed.connect(func():
 		_cam_glide_target = _min_cam_y()
 	)
@@ -624,14 +616,13 @@ func _setup_ui() -> void:
 	_to_dig_btn.anchor_right = 0.5
 	_to_dig_btn.anchor_top = 0.0
 	_to_dig_btn.anchor_bottom = 0.0
-	_to_dig_btn.offset_left = -156
-	_to_dig_btn.offset_right = 156
+	_to_dig_btn.offset_left = -164
+	_to_dig_btn.offset_right = 164
 	_to_dig_btn.offset_top = _top_hud_bottom_y() + 510.0
 	_to_dig_btn.offset_bottom = _top_hud_bottom_y() + 574.0
 	_to_dig_btn.add_theme_font_size_override("font_size", 23)
-	_to_dig_btn.add_theme_stylebox_override("normal", _pill("#2E2218F0", 32, "#D9A96CAA", 2, 10))
-	_to_dig_btn.add_theme_stylebox_override("pressed", _pill("#493626F8", 32, "#FFE082", 2, 4))
-	_to_dig_btn.add_theme_color_override("font_color", Color("#FCE0A2"))
+	FondoUI.apply_bronze_button(_to_dig_btn, 14, 16, 8)
+	_to_dig_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
 	_to_dig_btn.pressed.connect(func():
 		_cam_glide_target = _dig_surface_cam_y()
 	)
@@ -666,9 +657,7 @@ func _setup_ui() -> void:
 	_pyramid_btn.offset_top = -(_bot_pad + 246.0)
 	_pyramid_btn.offset_bottom = -(_bot_pad + 148.0)
 	_pyramid_btn.add_theme_font_size_override("font_size", 25)
-	_pyramid_btn.add_theme_stylebox_override("normal", _pill("#F4B254", 36, "#FFF2C2", 3, 14))
-	_pyramid_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 36, "#FFE082", 3, 6))
-	_pyramid_btn.add_theme_color_override("font_color", Color("#261505"))
+	FondoUI.apply_gold_button(_pyramid_btn, 18, 22, 12)
 	_pyramid_btn.pressed.connect(func():
 		_state.ending_completed = true
 		FondoSaveManager.save_atomic(_state)
@@ -687,14 +676,14 @@ func _setup_ui() -> void:
 	_hint_lbl.anchor_bottom = 1.0
 	_hint_lbl.offset_left = 34
 	_hint_lbl.offset_right = -34
-	_hint_lbl.offset_top = -(_bot_pad + 232.0)
-	_hint_lbl.offset_bottom = -(_bot_pad + 146.0)
+	_hint_lbl.offset_top = -(_bot_pad + 234.0)
+	_hint_lbl.offset_bottom = -(_bot_pad + 148.0)
 	_hint_lbl.add_theme_font_size_override("font_size", 23)
-	_hint_lbl.add_theme_color_override("font_color", Color(txt))
-	_hint_lbl.add_theme_stylebox_override("normal", _pill("#261B12F2", 28, "#E0A85899", 2, 10))
+	_hint_lbl.add_theme_color_override("font_color", FondoUI.COL_TEXT)
+	_hint_lbl.add_theme_stylebox_override("normal", FondoUI.plate_dark(14, 18, 10))
 	_hud_root.add_child(_hint_lbl)
 
-	# 5. Bottom One-Handed Floating Capsules (Tool Load Capsule + Albero Button)
+	# 5. Bottom One-Handed Architectural Dock (Carved Stone Tool Load Slab + Forged Gold Albero Slab)
 	var bot_bar := HBoxContainer.new()
 	bot_bar.anchor_left = 0.0
 	bot_bar.anchor_right = 1.0
@@ -711,12 +700,7 @@ func _setup_ui() -> void:
 	_hand_panel = PanelContainer.new()
 	_hand_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hand_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var h_st := _pill("#36271BEC", 54, "#D9A96C88", 2, 12)
-	h_st.content_margin_left = 24
-	h_st.content_margin_right = 26
-	h_st.content_margin_top = 16
-	h_st.content_margin_bottom = 16
-	_hand_panel.add_theme_stylebox_override("panel", h_st)
+	_hand_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(18, 22, 14))
 	bot_bar.add_child(_hand_panel)
 
 	var hand_hbox := HBoxContainer.new()
@@ -745,26 +729,28 @@ func _setup_ui() -> void:
 	_hand_tool_lbl = Label.new()
 	_hand_tool_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hand_tool_lbl.add_theme_font_size_override("font_size", 32)
-	_hand_tool_lbl.add_theme_color_override("font_color", Color(txt))
+	_hand_tool_lbl.add_theme_color_override("font_color", FondoUI.COL_TEXT)
 	hr.add_child(_hand_tool_lbl)
 
 	_hand_count_lbl = Label.new()
 	_hand_count_lbl.add_theme_font_size_override("font_size", 30)
-	_hand_count_lbl.add_theme_color_override("font_color", Color("#F9D896"))
+	_hand_count_lbl.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
 	hr.add_child(_hand_count_lbl)
 
 	_hand_bar = ProgressBar.new()
 	_hand_bar.min_value = 0.0
 	_hand_bar.max_value = 1.0
 	_hand_bar.show_percentage = false
-	_hand_bar.custom_minimum_size = Vector2(0, 18)
+	_hand_bar.custom_minimum_size = Vector2(0, 16)
 	_hand_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hbg := StyleBoxFlat.new()
-	hbg.bg_color = Color("#1B120C")
-	hbg.set_corner_radius_all(9)
+	hbg.bg_color = Color("#120C08")
+	hbg.set_corner_radius_all(5)
+	hbg.border_width_top = 2
+	hbg.border_color = Color("#3F2E20")
 	var hfg := StyleBoxFlat.new()
-	hfg.bg_color = Color("#F5BC62")
-	hfg.set_corner_radius_all(9)
+	hfg.bg_color = FondoUI.COL_GOLD_BODY
+	hfg.set_corner_radius_all(5)
 	_hand_bar.add_theme_stylebox_override("background", hbg)
 	_hand_bar.add_theme_stylebox_override("fill", hfg)
 	hv.add_child(_hand_bar)
@@ -772,8 +758,7 @@ func _setup_ui() -> void:
 	_tree_btn = Button.new()
 	_tree_btn.text = ""
 	_tree_btn.custom_minimum_size = Vector2(286, 132)
-	_tree_btn.add_theme_stylebox_override("normal", _pill(prim, 54, "#FFE0A3", 2, 12))
-	_tree_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 54, "#F5BE69", 2, 4))
+	FondoUI.apply_gold_button(_tree_btn, 18, 16, 12)
 	_tree_btn.pressed.connect(func():
 		_reset_all_input_state()
 		_tree_overlay.open_tree()
@@ -792,13 +777,13 @@ func _setup_ui() -> void:
 	tree_ico.custom_minimum_size = Vector2(46, 46)
 	tree_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tree_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tree_ico.draw.connect(func(): _draw_tree_icon(tree_ico, Color(on_prim)))
+	tree_ico.draw.connect(func(): _draw_tree_icon(tree_ico, FondoUI.COL_TEXT_DARK))
 	tree_btn_content.add_child(tree_ico)
 
 	var tree_txt := Label.new()
 	tree_txt.text = tr("HUD_BTN_TREE")
 	tree_txt.add_theme_font_size_override("font_size", 35)
-	tree_txt.add_theme_color_override("font_color", Color(on_prim))
+	tree_txt.add_theme_color_override("font_color", FondoUI.COL_TEXT_DARK)
 	tree_txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tree_btn_content.add_child(tree_txt)
 
@@ -815,8 +800,15 @@ func _setup_ui() -> void:
 	_tree_badge.offset_top = -14
 	_tree_badge.offset_bottom = 44
 	_tree_badge.add_theme_font_size_override("font_size", 26)
-	_tree_badge.add_theme_color_override("font_color", Color("#0B2623"))
-	var bdg_st := _pill("#75ECD8", 29, "#1A1410", 2)
+	_tree_badge.add_theme_color_override("font_color", Color("#0B2420"))
+	var bdg_st := StyleBoxFlat.new()
+	bdg_st.bg_color = Color("#45D5BE")
+	bdg_st.set_corner_radius_all(12)
+	bdg_st.border_width_top = 2
+	bdg_st.border_width_left = 2
+	bdg_st.border_width_right = 2
+	bdg_st.border_width_bottom = 4
+	bdg_st.border_color = Color("#1B776A")
 	bdg_st.content_margin_left = 6
 	bdg_st.content_margin_right = 6
 	bdg_st.content_margin_top = 4
@@ -827,7 +819,7 @@ func _setup_ui() -> void:
 	# 6. Collapsible Debug Panel cleanly positioned below sub-bar
 	_debug_panel = PanelContainer.new()
 	_debug_panel.visible = bool(_state.settings.get("debug", false))
-	_debug_panel.add_theme_stylebox_override("panel", _pill("#201812EC", 22, "#6E563B", 1))
+	_debug_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(14, 16, 12))
 	_debug_panel.position = Vector2(24, _top_hud_bottom_y() + 18.0)
 	_hud_root.add_child(_debug_panel)
 
@@ -836,14 +828,13 @@ func _setup_ui() -> void:
 	_debug_panel.add_child(dbg_v)
 	_debug_label = Label.new()
 	_debug_label.add_theme_font_size_override("font_size", 21)
-	_debug_label.add_theme_color_override("font_color", Color(txt))
+	_debug_label.add_theme_color_override("font_color", FondoUI.COL_TEXT)
 	dbg_v.add_child(_debug_label)
 
 	_budget_btn = Button.new()
 	_budget_btn.text = "Budget: 5K"
 	_budget_btn.add_theme_font_size_override("font_size", 21)
-	_budget_btn.add_theme_stylebox_override("normal", _pill("#3A2D22", 14))
-	_budget_btn.add_theme_color_override("font_color", Color(txt))
+	FondoUI.apply_bronze_button(_budget_btn, 12, 12, 6)
 	_budget_btn.pressed.connect(func():
 		_budget_idx = (_budget_idx + 1) % _awake_budgets.size()
 		var b := int(_awake_budgets[_budget_idx])
@@ -901,7 +892,7 @@ func _setup_ui() -> void:
 
 	_update_panel = PanelContainer.new()
 	_update_panel.visible = false
-	_update_panel.add_theme_stylebox_override("panel", _pill("#2C2017F8", 26, "#F4B254", 2, 12))
+	_update_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(16, 20, 14))
 	_update_panel.anchor_left = 0.0
 	_update_panel.anchor_right = 1.0
 	_update_panel.anchor_top = 0.0
@@ -920,31 +911,29 @@ func _setup_ui() -> void:
 	_update_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_update_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_update_label.add_theme_font_size_override("font_size", 24)
-	_update_label.add_theme_color_override("font_color", Color(txt))
+	_update_label.add_theme_color_override("font_color", FondoUI.COL_TEXT)
 	uh.add_child(_update_label)
 
 	_update_install_btn = Button.new()
 	_update_install_btn.visible = false
 	_update_install_btn.text = tr("UPD_BTN_INSTALL")
 	_update_install_btn.add_theme_font_size_override("font_size", 24)
-	_update_install_btn.add_theme_stylebox_override("normal", _pill(prim, 18))
-	_update_install_btn.add_theme_color_override("font_color", Color(on_prim))
+	FondoUI.apply_gold_button(_update_install_btn, 14, 18, 10)
 	_update_install_btn.pressed.connect(func(): _updater.trigger_install())
 	uh.add_child(_update_install_btn)
 
 	var uclose := Button.new()
 	uclose.text = "×"
 	uclose.add_theme_font_size_override("font_size", 28)
-	uclose.add_theme_stylebox_override("normal", _pill("#3F3024", 18))
-	uclose.add_theme_color_override("font_color", Color(txt))
+	FondoUI.apply_bronze_button(uclose, 12, 16, 8)
 	uclose.pressed.connect(func(): _update_panel.visible = false)
 	uh.add_child(uclose)
 
 	var end_dbg_btn := Button.new()
 	end_dbg_btn.text = "Anteprima Finale"
 	end_dbg_btn.add_theme_font_size_override("font_size", 20)
-	end_dbg_btn.add_theme_stylebox_override("normal", _pill("#4C3320", 14))
-	end_dbg_btn.add_theme_color_override("font_color", Color("#F9D896"))
+	FondoUI.apply_bronze_button(end_dbg_btn, 12, 12, 6)
+	end_dbg_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
 	end_dbg_btn.pressed.connect(func():
 		_ending_parallax.play_ending()
 		_sync_overlay_visibility()
@@ -954,8 +943,8 @@ func _setup_ui() -> void:
 	var pyr_dbg_btn := Button.new()
 	pyr_dbg_btn.text = "Vai alla Piramide (S5)"
 	pyr_dbg_btn.add_theme_font_size_override("font_size", 20)
-	pyr_dbg_btn.add_theme_stylebox_override("normal", _pill("#4C3320", 14))
-	pyr_dbg_btn.add_theme_color_override("font_color", Color("#75ECD8"))
+	FondoUI.apply_bronze_button(pyr_dbg_btn, 12, 12, 6)
+	pyr_dbg_btn.add_theme_color_override("font_color", FondoUI.COL_JADE_HI)
 	pyr_dbg_btn.pressed.connect(func():
 		_state.current_sector = _state.total_sectors - 1
 		_state.sector_sold = _state.grains_per_sector - 38000
@@ -1135,12 +1124,7 @@ func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String,
 
 	_settings_panel = PanelContainer.new()
 	_settings_panel.custom_minimum_size = Vector2(840, 0)
-	var sp_st := _pill(surf + "FC", 36, "#C7965899", 2, 18)
-	sp_st.content_margin_left = 28
-	sp_st.content_margin_right = 28
-	sp_st.content_margin_top = 24
-	sp_st.content_margin_bottom = 26
-	_settings_panel.add_theme_stylebox_override("panel", sp_st)
+	_settings_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(20, 28, 24))
 	s_center.add_child(_settings_panel)
 
 	var sv := VBoxContainer.new()
@@ -1153,15 +1137,14 @@ func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String,
 	stitle.text = tr("SET_TITLE")
 	stitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stitle.add_theme_font_size_override("font_size", 36)
-	stitle.add_theme_color_override("font_color", Color(txt))
+	stitle.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
 	sh.add_child(stitle)
 
 	var sclose := Button.new()
 	sclose.text = "×"
 	sclose.custom_minimum_size = Vector2(76, 76)
 	sclose.add_theme_font_size_override("font_size", 36)
-	sclose.add_theme_stylebox_override("normal", _pill(cont, 38))
-	sclose.add_theme_color_override("font_color", Color(txt))
+	FondoUI.apply_bronze_button(sclose, 16, 0, 0)
 	sclose.pressed.connect(func(): _settings_backdrop.visible = false)
 	sh.add_child(sclose)
 
@@ -1202,6 +1185,7 @@ func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String,
 
 	var lore_btn := _make_setting_btn("#4A3420", "#FCE0A2")
 	lore_btn.text = tr("SET_REPLAY_LORE")
+	lore_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
 	lore_btn.pressed.connect(func():
 		_settings_backdrop.visible = false
 		_reset_all_input_state()
@@ -1210,8 +1194,25 @@ func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String,
 	)
 	sv.add_child(lore_btn)
 
-	var rbtn := _make_setting_btn("#5A2A27", txt)
+	_set_replay_end_btn = Button.new()
+	_set_replay_end_btn.visible = false
+	_set_replay_end_btn.custom_minimum_size = Vector2(0, 80)
+	_set_replay_end_btn.text = tr("END_REPLAY_BTN")
+	_set_replay_end_btn.add_theme_font_size_override("font_size", 26)
+	FondoUI.apply_gold_button(_set_replay_end_btn, 16, 20, 10)
+	_set_replay_end_btn.pressed.connect(func():
+		_settings_backdrop.visible = false
+		_reset_all_input_state()
+		_ending_parallax.play_ending()
+		_sync_overlay_visibility()
+	)
+	sv.add_child(_set_replay_end_btn)
+
+	var rbtn := Button.new()
+	rbtn.custom_minimum_size = Vector2(0, 78)
 	rbtn.text = tr("SET_RESET")
+	rbtn.add_theme_font_size_override("font_size", 26)
+	FondoUI.apply_danger_button(rbtn, 16, 20, 10)
 	rbtn.pressed.connect(func():
 		_settings_backdrop.visible = false
 		_reset_backdrop.visible = true
@@ -1237,12 +1238,7 @@ func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String,
 
 	_reset_confirm_panel = PanelContainer.new()
 	_reset_confirm_panel.custom_minimum_size = Vector2(780, 0)
-	var rp_st := _pill(surf + "FC", 36, "#C7965899", 2, 18)
-	rp_st.content_margin_left = 28
-	rp_st.content_margin_right = 28
-	rp_st.content_margin_top = 26
-	rp_st.content_margin_bottom = 26
-	_reset_confirm_panel.add_theme_stylebox_override("panel", rp_st)
+	_reset_confirm_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(20, 28, 26))
 	r_center.add_child(_reset_confirm_panel)
 
 	var rv := VBoxContainer.new()
@@ -1254,7 +1250,7 @@ func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String,
 	rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rlbl.add_theme_font_size_override("font_size", 27)
-	rlbl.add_theme_color_override("font_color", Color(txt))
+	rlbl.add_theme_color_override("font_color", FondoUI.COL_TEXT)
 	rv.add_child(rlbl)
 
 	var rh := HBoxContainer.new()
@@ -1267,9 +1263,12 @@ func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String,
 	cbtn.pressed.connect(func(): _reset_backdrop.visible = false)
 	rh.add_child(cbtn)
 
-	var okbtn := _make_setting_btn(prim, on_prim)
+	var okbtn := Button.new()
+	okbtn.custom_minimum_size = Vector2(0, 78)
 	okbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	okbtn.text = tr("SET_CONFIRM")
+	okbtn.add_theme_font_size_override("font_size", 26)
+	FondoUI.apply_gold_button(okbtn, 16, 20, 10)
 	okbtn.pressed.connect(func():
 		_reset_backdrop.visible = false
 		_state.reset_progress()
@@ -1280,13 +1279,11 @@ func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String,
 	rh.add_child(okbtn)
 
 
-func _make_setting_btn(bg: String, fg: String) -> Button:
+func _make_setting_btn(_bg: String, _fg: String) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(0, 78)
 	b.add_theme_font_size_override("font_size", 26)
-	b.add_theme_stylebox_override("normal", _pill(bg, 26))
-	b.add_theme_stylebox_override("pressed", _pill(bg, 26))
-	b.add_theme_color_override("font_color", Color(fg))
+	FondoUI.apply_bronze_button(b, 16, 20, 10)
 	return b
 
 
@@ -1297,6 +1294,8 @@ func _refresh_settings_labels() -> void:
 	_set_haptics_btn.text = "%s: %s" % [tr("SET_HAPTICS"), on if bool(_state.settings.get("haptics", true)) else off]
 	_set_motion_btn.text = "%s: %s" % [tr("SET_REDUCED_MOTION"), on if bool(_state.settings.get("reduced_motion", false)) else off]
 	_set_debug_btn.text = "%s: %s" % [tr("SET_DEBUG"), on if bool(_state.settings.get("debug", false)) else off]
+	if _set_replay_end_btn != null:
+		_set_replay_end_btn.visible = _state.ending_completed
 	var gm := int(_state.settings.get("gravity_mode", 1))
 	var gkeys: Array[String] = ["GRAVITY_TILT", "GRAVITY_DOWN", "GRAVITY_LEFT", "GRAVITY_RIGHT", "GRAVITY_UP"]
 	var gkey: String = gkeys[clampi(gm, 0, gkeys.size() - 1)]
@@ -1723,6 +1722,8 @@ func _deliver_to_furnace(n: int, golds: int, vsum: float, origin: Vector2, st: D
 	_combo_timer = 3.6
 
 	var mult := 1.0 + float(st["serie_bonus"]) * float(_combo) / 3.0
+	if is_full_batch:
+		mult *= 1.0 + float(st.get("crucible_bonus", 0.0))
 	var avg_val_mult := (vsum / float(maxi(1, n))) if vsum > 0.0 else 1.0
 	var money := (float(n - golds) + float(golds) * float(st["gold_x"])) * float(st["value"]) * avg_val_mult * mult
 	_pay_grains(n, money)
@@ -1986,6 +1987,8 @@ func _process(delta: float) -> void:
 					var red := float(st["hardness_red"]) + (float(st["deep_hardness_red"]) if depth_f > 0.55 else 0.0)
 					var hardness := maxf(0.5, raw_h * maxf(0.35, 1.0 - red))
 					var val_mult := float(stratum.get("value_mult", 1.0))
+					if s_num >= 2:
+						val_mult *= 1.0 + float(st.get("deep_vein_bonus", 0.0))
 					_scoop_acc += (float(st["rate"]) / hardness) * dt
 					var want := mini(cap - _hand_grains, int(floor(_scoop_acc)))
 					if want > 0:
@@ -2102,7 +2105,12 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	_coins_lbl.text = "%s €" % FondoGameState.format_int(int(floor(_shown_coins)))
 	var rem_total := maxi(0, _state.total_grains - _state.sold)
 	var rem_sector := maxi(0, _state.grains_per_sector - _state.sector_sold)
-	_left_lbl.text = tr("HUD_REMAINING") % FondoGameState.format_int(rem_total)
+	if _state.ending_completed:
+		_left_lbl.text = tr("HUD_GUARDIAN_BADGE") if rem_total <= 0 else "%s  •  %s" % [tr("HUD_REMAINING") % FondoGameState.format_int(rem_total), tr("HUD_GUARDIAN_BADGE")]
+		_left_lbl.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
+	else:
+		_left_lbl.text = tr("HUD_REMAINING") % FondoGameState.format_int(rem_total)
+		_left_lbl.add_theme_color_override("font_color", FondoUI.COL_TEXT_SUB)
 	_progress_bar.value = float(_state.sold) / float(maxi(1, _state.total_grains))
 
 	_hand_tool_lbl.text = tr(str(st["tool_name_key"]))
@@ -2111,7 +2119,13 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	_hand_bar.value = float(_hand_grains) / float(maxi(1, cap))
 
 	_relic_btn.text = tr("HUD_BTN_RELICS") % _state.found_relics.size()
-	_pyramid_btn.visible = _state.can_assemble_pyramid() and not _state.ending_completed
+	if _state.ending_completed:
+		var near_pyr := (_state.current_sector == _state.total_sectors - 1) and (_cam_y >= _world_height - 950.0)
+		_pyramid_btn.visible = near_pyr
+		_pyramid_btn.text = tr("END_REPLAY_BTN")
+	else:
+		_pyramid_btn.visible = _state.can_assemble_pyramid()
+		_pyramid_btn.text = tr("HUD_PYRAMID_BTN")
 
 	# Show quick shaft elevator buttons only when needed!
 	var furnace_vis := _is_furnace_visible_on_screen()

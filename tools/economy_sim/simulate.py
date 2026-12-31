@@ -36,10 +36,15 @@ def compute_stats(data: dict, lv: dict) -> dict:
 
     cap = max(1, round((tool["cap"] + grani) * (1.0 + 0.25 * manico)))
     rate = tool["rate"] * (1.22 ** svelte)
-    value = 1.0 + 0.35 * setaccio
-    gold_p = 0.025 * oro
+    mantice = group_lv(nodes, lv, "mantice")
+    crogiolo = group_lv(nodes, lv, "crogiolo")
+    scorie = group_lv(nodes, lv, "scorie")
+    vena = group_lv(nodes, lv, "vena")
+    mercato = group_lv(nodes, lv, "mercato")
+    value = (1.0 + 0.35 * setaccio) * (1.0 + 0.18 * mantice) * (1.0 + 0.25 * mercato) * (1.0 + 0.10 * vena)
+    gold_p = 0.025 * oro + 0.02 * scorie
     gold_x = 10.0 + 6.0 * pepita
-    serie_mult = 1.0 + 0.12 * serie
+    serie_mult = 1.0 + 0.12 * serie + 0.10 * crogiolo
 
     jar_caps = [0, 45, 160, 550, 2000]
     jar_cap = jar_caps[min(giara, len(jar_caps) - 1)]
@@ -50,17 +55,17 @@ def compute_stats(data: dict, lv: dict) -> dict:
     ant_gps = ants * (ant_carry / ant_trip)
 
     mr = data.get("machine_rates", {})
-    mole_gps = group_lv(nodes, lv, "talpa") * float(mr.get("mole_base", 6.5)) * (1.0 + 0.55 * group_lv(nodes, lv, "artigli"))
+    mole_gps = group_lv(nodes, lv, "talpa") * float(mr.get("mole_base", 5.0)) * (1.0 + 0.55 * group_lv(nodes, lv, "artigli"))
     pulley_gps = (
         group_lv(nodes, lv, "carrucola")
-        * float(mr.get("pulley_base", 14.0))
+        * float(mr.get("pulley_base", 12.0))
         * (1.0 + 0.45 * group_lv(nodes, lv, "carrucola_vel"))
         * (1.0 + 0.65 * group_lv(nodes, lv, "carrucola_sec"))
         / 3.2
     )
-    conveyor_gps = group_lv(nodes, lv, "nastro") * float(mr.get("conveyor_per_lv", 65.0))
-    pump_gps = group_lv(nodes, lv, "pompa") * float(mr.get("pump_per_lv", 180.0))
-    excavator_gps = group_lv(nodes, lv, "escavatore") * float(mr.get("excavator_per_lv", 520.0))
+    conveyor_gps = group_lv(nodes, lv, "nastro") * float(mr.get("conveyor_per_lv", 42.0))
+    pump_gps = group_lv(nodes, lv, "pompa") * float(mr.get("pump_per_lv", 120.0))
+    excavator_gps = group_lv(nodes, lv, "escavatore") * float(mr.get("excavator_per_lv", 340.0))
 
     # Manual drag-to-furnace overhead: reduced dramatically once Giara batches multiple scoops into 1 trip!
     drag_trip_t = 0.85 / (1.0 + 0.38 * risalita)

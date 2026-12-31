@@ -3,57 +3,67 @@ extends SceneTree
 func _initialize() -> void:
 	var failures := 0
 
-	# 1. Verify sandbox_config.json (Build 9)
+	# 1. Verify sandbox_config.json (Build 10)
 	var f := FileAccess.open("res://data/sandbox_config.json", FileAccess.READ)
 	if f == null:
 		printerr("FAIL: cannot open sandbox_config.json")
 		failures += 1
 	else:
 		var cfg = JSON.parse_string(f.get_as_text())
-		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 9:
+		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 10:
 			printerr("FAIL: sandbox_config.json mismatch")
 			failures += 1
 		else:
-			print("PASS: sandbox_config.json valid (build=9, default_grains=1000000)")
+			print("PASS: sandbox_config.json valid (build=10, default_grains=1000000)")
 
-	# 2. Verify Italian localization (including Tutorial, Strato 2 gate, & Drag-to-Furnace strings)
+	# 2. Verify Italian localization (including Tutorial, Strato 2 gate, & Build 10 strings)
 	TranslationServer.set_locale("it")
 	var title := tr("APP_TITLE")
 	var tut1 := tr("TUT_STEP_1")
 	var tut_free := tr("TREE_FREE")
 	var req_s := tr("TREE_REQ_STRATUM") % [2, tr("STRATUM_1")]
-	if title != "FONDO" or tut1.length() < 20 or not tut_free.contains("GRATIS") or not req_s.contains("Strato 2"):
-		printerr("FAIL: localization check failed (%s, %s, %s)" % [title, tut_free, req_s])
+	var end4 := tr("END_4")
+	if title != "FONDO" or tut1.length() < 20 or not tut_free.contains("GRATIS") or not req_s.contains("Strato 2") or not end4.contains("Custode"):
+		printerr("FAIL: localization check failed (%s, %s, %s, %s)" % [title, tut_free, req_s, end4])
 		failures += 1
 	else:
 		print("PASS: Italian localization loaded (%s, %s)" % [tut_free, req_s])
 
-	# 3. Verify 1-Level-Per-Node Branching Tree, Free Tutorial Upgrade, & Strato 2 Giara Gate
+	# 3. Verify 7-Branch 102-Node Single-Level Tree, Free Tutorial Upgrade, Strato 2 Giara Gate, & Guardian Bonus
 	var gs := FondoGameState.new()
 	var non_unit_max := 0
+	var branch_set := {}
 	for n in gs.nodes:
 		if int(n.get("max_level", 0)) != 1:
 			non_unit_max += 1
-	if gs.nodes.size() != 65 or non_unit_max != 0 or gs.tools.size() != 6 or gs.relic_defs.size() != 8:
-		printerr("FAIL: branching tree mismatch: nodes=%d non_unit=%d tools=%d relics=%d" % [gs.nodes.size(), non_unit_max, gs.tools.size(), gs.relic_defs.size()])
+		branch_set[str(n.get("branch", ""))] = true
+	if gs.nodes.size() != 102 or non_unit_max != 0 or branch_set.size() != 7 or gs.tools.size() != 6 or gs.relic_defs.size() != 8:
+		printerr("FAIL: branching tree mismatch: nodes=%d non_unit=%d branches=%d tools=%d relics=%d" % [gs.nodes.size(), non_unit_max, branch_set.size(), gs.tools.size(), gs.relic_defs.size()])
 		failures += 1
 	else:
 		# Tutorial step 2 -> free purchase of svelte_1 advances tutorial_step to 3!
 		gs.tutorial_step = 2
 		var free_ok := gs.cost_of("svelte_1") == 0 and gs.buy("svelte_1") and gs.tutorial_step == 3
-		gs.coins = 5000.0
-		var b_g1 := gs.buy("grani_1")
-		# giara_1 must be blocked at Strato 1 even with 5000 coins & parent unlocked, then buyable once Strato 2 is reached!
+		gs.coins = 25000.0
+		var b_g1 := gs.buy("grani_1") and gs.buy("grani_2")
+		# giara_1 must be blocked at Strato 1 even with coins & parent unlocked, then buyable once Strato 2 is reached!
 		var blocked_at_s1 := not gs.can_buy("giara_1")
 		gs.register_stratum_reached(2)
 		var bought_at_s2 := gs.buy("giara_1")
+		# Test new Furnace & Geology branches (mantice_1, scalpello_1)
+		var b_mant := gs.buy("mantice_1")
+		var b_scal := gs.buy("scalpello_1")
+		var st_pre := gs.get_stats()
+		gs.ending_completed = true
 		var st := gs.get_stats()
+		var guardian_ok := float(st["value"]) > float(st_pre["value"]) * 1.24
+		gs.ending_completed = false
 		var collected := gs.collect_relic("frag_1")
-		if not free_ok or not b_g1 or not blocked_at_s1 or not bought_at_s2 or not bool(st["has_jar"]) or int(st["jar_cap"]) != 45 or not collected:
-			printerr("FAIL: branching progression / Strato 2 Giara gate check failed")
+		if not free_ok or not b_g1 or not blocked_at_s1 or not bought_at_s2 or not b_mant or not b_scal or not guardian_ok or not bool(st["has_jar"]) or int(st["jar_cap"]) != 45 or not collected:
+			printerr("FAIL: branching progression / new branches / Guardian bonus check failed")
 			failures += 1
 		else:
-			print("PASS: 65 single-level branching nodes, free tutorial speed upgrade, & Strato 2 Giara gate verified")
+			print("PASS: 102 single-level nodes across 7 branches, Furnace/Geo branches, Strato 2 Giara gate, & +25%% Guardian bonus verified")
 
 	# 4. Verify Atomic Save v3 & Legacy v2 Multi-Level Migration
 	var test_save_path := "user://test_atomic_save_v3.json"
@@ -78,11 +88,11 @@ func _initialize() -> void:
 
 	# 5. Verify Updater tag parser
 	var updater_script = load("res://scripts/updater.gd")
-	if updater_script.parse_build_number("build-9") != 9 or updater_script.parse_build_number("v0.9.0-build.9") != 9:
+	if updater_script.parse_build_number("build-10") != 10 or updater_script.parse_build_number("v0.10.0-build.10") != 10:
 		printerr("FAIL: updater parse_build_number failed")
 		failures += 1
 	else:
-		print("PASS: updater tag parsing (build-9)")
+		print("PASS: updater tag parsing (build-10)")
 
 	# 6. Verify GDExtension SandSim + solid relic obstacles + local column surface + pyramid
 	if not ClassDB.class_exists(&"SandSim"):

@@ -240,6 +240,7 @@ func tool_index() -> int:
 
 func get_stats() -> Dictionary:
 	var rb := get_relic_bonuses()
+	var bussola_mult := 1.0 + 0.10 * float(group_lv("bussola"))
 	var t_idx := tool_index()
 	var tool: Dictionary = tools[t_idx] if t_idx < tools.size() else {"id": "dito", "name_key": "TOOL_FINGER", "cap": 1, "rate": 2.2, "scoop_radius": 10.0, "push_radius": 7.0}
 
@@ -248,9 +249,16 @@ func get_stats() -> Dictionary:
 	var svelte_lv := group_lv("svelte")
 	var risalita_lv := group_lv("risalita")
 	var serie_lv := group_lv("serie")
+	var mantice_lv := group_lv("mantice")
+	var crogiolo_lv := group_lv("crogiolo")
+	var scorie_lv := group_lv("scorie")
+	var scalpello_lv := group_lv("scalpello")
+	var vena_lv := group_lv("vena")
+	var risonanza_lv := group_lv("risonanza")
 	var setaccio_lv := group_lv("setaccio")
 	var oro_lv := group_lv("oro")
 	var pepita_lv := group_lv("pepita")
+	var mercato_lv := group_lv("mercato")
 	var formica_lv := group_lv("formica")
 	var zampe_lv := group_lv("zampe")
 	var zaino_lv := group_lv("zaino")
@@ -269,27 +277,30 @@ func get_stats() -> Dictionary:
 
 	var cap := int(round((float(tool["cap"]) + float(grani_lv)) * (1.0 + 0.25 * float(manico_lv))))
 	var rate := float(tool["rate"]) * pow(1.22, float(svelte_lv))
-	var scoop_r := float(tool["scoop_radius"]) * (1.0 + float(rb["radius_pct"]))
-	var value := (1.0 + 0.35 * float(setaccio_lv)) * (1.0 + float(rb["value_pct"])) * (1.0 + float(rb["smelt_pct"]))
-	var gold_p := 0.025 * float(oro_lv) + float(rb["gold_flat"])
+	var scoop_r := float(tool["scoop_radius"]) * (1.0 + float(rb["radius_pct"]) * bussola_mult) * (1.0 + 0.12 * float(risonanza_lv))
+	var guardian_mult := 1.25 if ending_completed else 1.0
+	var value := (1.0 + 0.35 * float(setaccio_lv)) * (1.0 + 0.18 * float(mantice_lv)) * (1.0 + 0.25 * float(mercato_lv)) * (1.0 + float(rb["value_pct"]) * bussola_mult) * (1.0 + float(rb["smelt_pct"]) * bussola_mult) * guardian_mult
+	var gold_p := 0.025 * float(oro_lv) + 0.02 * float(scorie_lv) + float(rb["gold_flat"]) * bussola_mult
 	var gold_x := 10.0 + 6.0 * float(pepita_lv)
 	var flight := 0.48 * pow(0.82, float(risalita_lv))
 	var ascent_speed := 1550.0 * (1.0 + 0.38 * float(risalita_lv))
 	var serie_bonus := 0.16 * float(serie_lv)
+	var crucible_bonus := 0.12 * float(crogiolo_lv)
+	var deep_vein_bonus := 0.15 * float(vena_lv)
 
-	var helper_mult := 1.0 + float(rb["helper_pct"])
+	var helper_mult := 1.0 + float(rb["helper_pct"]) * bussola_mult
 	var ant_trip := 3.8 / ((1.0 + 0.32 * float(zampe_lv)) * helper_mult)
 	var ant_carry := 1 + zaino_lv * 2
 
-	var mole_gps := float(talpa_lv) * float(machine_rates.get("mole_base", 6.5)) * (1.0 + 0.55 * float(artigli_lv)) * helper_mult
+	var mole_gps := float(talpa_lv) * float(machine_rates.get("mole_base", 5.0)) * (1.0 + 0.55 * float(artigli_lv)) * helper_mult
 
-	var pulley_speed := (1.0 + 0.45 * float(carr_vel_lv)) * (1.0 + float(rb["pulley_pct"]))
-	var pulley_cap := int(round(float(machine_rates.get("pulley_base", 14.0)) * (1.0 + 0.65 * float(carr_sec_lv))))
+	var pulley_speed := (1.0 + 0.45 * float(carr_vel_lv)) * (1.0 + float(rb["pulley_pct"]) * bussola_mult)
+	var pulley_cap := int(round(float(machine_rates.get("pulley_base", 12.0)) * (1.0 + 0.65 * float(carr_sec_lv))))
 	var pulley_trip := 3.2 / pulley_speed
 
-	var conveyor_gps := float(nastro_lv) * float(machine_rates.get("conveyor_per_lv", 65.0))
-	var pump_gps := float(pompa_lv) * float(machine_rates.get("pump_per_lv", 180.0))
-	var excavator_gps := float(escav_lv) * float(machine_rates.get("excavator_per_lv", 520.0))
+	var conveyor_gps := float(nastro_lv) * float(machine_rates.get("conveyor_per_lv", 42.0))
+	var pump_gps := float(pompa_lv) * float(machine_rates.get("pump_per_lv", 120.0))
+	var excavator_gps := float(escav_lv) * float(machine_rates.get("excavator_per_lv", 340.0))
 
 	var jar_caps: Array[int] = [0, 45, 160, 550, 2000]
 	var jar_cap: int = jar_caps[clampi(jar_lv, 0, jar_caps.size() - 1)]
@@ -310,6 +321,8 @@ func get_stats() -> Dictionary:
 		"flight": flight,
 		"ascent_speed": ascent_speed,
 		"serie_bonus": serie_bonus,
+		"crucible_bonus": crucible_bonus,
+		"deep_vein_bonus": deep_vein_bonus,
 		"ants": formica_lv,
 		"ant_trip": ant_trip,
 		"ant_carry": ant_carry,
@@ -322,8 +335,8 @@ func get_stats() -> Dictionary:
 		"pump_gps": pump_gps,
 		"excavator_gps": excavator_gps,
 		"machine_gps": conveyor_gps + pump_gps + excavator_gps,
-		"hardness_red": float(rb["hardness_red"]),
-		"deep_hardness_red": float(rb["deep_hardness_red"]),
+		"hardness_red": float(rb["hardness_red"]) * bussola_mult + 0.09 * float(scalpello_lv),
+		"deep_hardness_red": float(rb["deep_hardness_red"]) * bussola_mult,
 		"brush_mult": 1.0 + 0.30 * float(pennello_lv),
 		"detector_lv": rilev_lv,
 		"luck_bonus": 0.10 * float(fortuna_lv),
@@ -398,17 +411,24 @@ func preview_before_after(node_id: String) -> String:
 			return ("Sblocca Giara (%d granelli)" % c1) if cur == 0 else ("%d → %d granelli" % [c0, c1])
 		"grani": return "%d → %d granelli" % [st["cap"], st["cap"] + 1]
 		"t1": return "%d → 12 granelli" % st["cap"]
-		"t2": return "%d → 60 granelli" % st["cap"]
-		"t3": return "%d → 280 granelli" % st["cap"]
-		"t4": return "%d → 1.200 granelli" % st["cap"]
-		"t5": return "%d → 5.000 granelli" % st["cap"]
+		"t2": return "%d → 55 granelli" % st["cap"]
+		"t3": return "%d → 240 granelli" % st["cap"]
+		"t4": return "%d → 1.050 granelli" % st["cap"]
+		"t5": return "%d → 4.200 granelli" % st["cap"]
 		"manico": return "+%d%% → +%d%% capienza" % [cur * 25, (cur + 1) * 25]
 		"svelte": return "%.1f/s → %.1f/s" % [st["rate"], st["rate"] * 1.22]
 		"risalita": return "+%d%% → +%d%% risalita pozzo" % [cur * 38, (cur + 1) * 38]
 		"serie": return "+%d%% → +%d%% serie" % [cur * 16, (cur + 1) * 16]
+		"mantice": return "+%d%% → +%d%% fusione Fornace" % [cur * 18, (cur + 1) * 18]
+		"crogiolo": return "+%d%% → +%d%% carico pieno" % [cur * 12, (cur + 1) * 12]
+		"scorie": return "+%d%% → +%d%% oro in Fornace" % [cur * 2, (cur + 1) * 2]
+		"scalpello": return "−%d%% → −%d%% durezza" % [cur * 9, (cur + 1) * 9]
+		"vena": return "+%d%% → +%d%% strati profondi" % [cur * 15, (cur + 1) * 15]
+		"risonanza": return "+%d%% → +%d%% raggio scavo" % [cur * 12, (cur + 1) * 12]
 		"setaccio": return "%.2f € → %.2f €" % [st["value"], st["value"] + 0.35]
 		"oro": return "%.1f%% → %.1f%%" % [st["gold_p"] * 100.0, (st["gold_p"] + 0.025) * 100.0]
 		"pepita": return "×%d → ×%d" % [int(st["gold_x"]), int(st["gold_x"]) + 6]
+		"mercato": return "+%d%% → +%d%% monete globali" % [cur * 25, (cur + 1) * 25]
 		"formica": return "%d → %d formiche" % [cur, cur + 1]
 		"zampe": return "+%d%% → +%d%% velocità" % [cur * 32, (cur + 1) * 32]
 		"zaino": return "%d → %d granelli/viaggio" % [1 + cur * 2, 1 + (cur + 1) * 2]
@@ -417,12 +437,13 @@ func preview_before_after(node_id: String) -> String:
 		"carrucola": return "%d → %d pareti" % [cur, cur + 1]
 		"carrucola_vel": return "+%d%% → +%d%% argano" % [cur * 45, (cur + 1) * 45]
 		"carrucola_sec": return "+%d%% → +%d%% secchio" % [cur * 65, (cur + 1) * 65]
-		"nastro": return "%.0f/s → %.0f/s" % [st["conveyor_gps"], st["conveyor_gps"] + float(machine_rates.get("conveyor_per_lv", 65.0))]
-		"pompa": return "%.0f/s → %.0f/s" % [st["pump_gps"], st["pump_gps"] + float(machine_rates.get("pump_per_lv", 180.0))]
-		"escavatore": return "%.0f/s → %.0f/s" % [st["excavator_gps"], st["excavator_gps"] + float(machine_rates.get("excavator_per_lv", 520.0))]
+		"nastro": return "%.0f/s → %.0f/s" % [st["conveyor_gps"], st["conveyor_gps"] + float(machine_rates.get("conveyor_per_lv", 42.0))]
+		"pompa": return "%.0f/s → %.0f/s" % [st["pump_gps"], st["pump_gps"] + float(machine_rates.get("pump_per_lv", 120.0))]
+		"escavatore": return "%.0f/s → %.0f/s" % [st["excavator_gps"], st["excavator_gps"] + float(machine_rates.get("excavator_per_lv", 340.0))]
 		"pennello": return "+%d%% → +%d%%" % [cur * 30, (cur + 1) * 30]
 		"rilevatore": return "Liv. %d → Liv. %d" % [cur, cur + 1]
 		"fortuna": return "+%d%% → +%d%%" % [cur * 10, (cur + 1) * 10]
+		"bussola": return "+%d%% → +%d%% poteri Reliquie" % [cur * 10, (cur + 1) * 10]
 	return ""
 
 

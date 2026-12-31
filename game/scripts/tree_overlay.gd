@@ -136,12 +136,10 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 
 	var close_btn := Button.new()
 	close_btn.text = tr("TREE_CLOSE")
-	close_btn.custom_minimum_size = Vector2(148, 74)
+	close_btn.custom_minimum_size = Vector2(152, 74)
 	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	close_btn.add_theme_font_size_override("font_size", 26)
-	close_btn.add_theme_stylebox_override("normal", _pill("#352C25", 37, "#5E5044", 1))
-	close_btn.add_theme_stylebox_override("pressed", _pill("#4B3F35", 37, "#85715F", 1))
-	close_btn.add_theme_color_override("font_color", Color("#FFF6EB"))
+	FondoUI.apply_bronze_button(close_btn, 16, 20, 10)
 	close_btn.pressed.connect(func():
 		reset_input_state()
 		visible = false
@@ -159,7 +157,7 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 
 	_tut_banner = PanelContainer.new()
 	_tut_banner.visible = false
-	_tut_banner.add_theme_stylebox_override("panel", _pill("#3A2B14", 24, "#FFD56B", 2, 22, 22, 12, 12))
+	_tut_banner.add_theme_stylebox_override("panel", _pill("#3A2B14", 14, "#FFD56B", 2, 22, 22, 12, 12))
 	tut_margin.add_child(_tut_banner)
 
 	_tut_label = Label.new()
@@ -179,18 +177,18 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 	_canvas_ctrl.gui_input.connect(_on_canvas_input)
 	page_vbox.add_child(_canvas_ctrl)
 
-	# 3. Bottom Material 3 Expressive Detail Card cleanly padded above Android gesture bar
+	# 3. Bottom Sculpted Stone Detail Card cleanly padded above Android gesture bar
 	var bot_wrap := MarginContainer.new()
 	bot_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bot_wrap.add_theme_constant_override("margin_left", 26)
-	bot_wrap.add_theme_constant_override("margin_right", 26)
+	bot_wrap.add_theme_constant_override("margin_left", 24)
+	bot_wrap.add_theme_constant_override("margin_right", 24)
 	bot_wrap.add_theme_constant_override("margin_top", 8)
 	bot_wrap.add_theme_constant_override("margin_bottom", int(bot_pad + 14.0))
 	page_vbox.add_child(bot_wrap)
 
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", _pill("#201813", 38, "#4D3D30", 2, 28, 28, 24, 24))
+	card.add_theme_stylebox_override("panel", FondoUI.plate_dark(20, 26, 22))
 	bot_wrap.add_child(card)
 
 	var cv := VBoxContainer.new()
@@ -615,6 +613,39 @@ func _draw_vector_icon(c: Vector2, r: float, icon: String, col: Color) -> void:
 		"clover":
 			for off in [Vector2(-0.28, -0.28), Vector2(0.28, -0.28), Vector2(-0.28, 0.28), Vector2(0.28, 0.28)]:
 				_canvas_ctrl.draw_arc(c + off * r, r * 0.30, 0.0, TAU, 14, col, w, true)
+		"flame":
+			var pts := PackedVector2Array([c + Vector2(0, -r * 0.78), c + Vector2(r * 0.52, r * 0.14), c + Vector2(r * 0.28, r * 0.72), c + Vector2(-r * 0.28, r * 0.72), c + Vector2(-r * 0.52, r * 0.14), c + Vector2(0, -r * 0.78)])
+			_canvas_ctrl.draw_polyline(pts, col, w, true)
+			_canvas_ctrl.draw_circle(c + Vector2(0, r * 0.24), r * 0.18, col)
+		"crucible":
+			var pts := PackedVector2Array([c + Vector2(-r * 0.64, -r * 0.34), c + Vector2(r * 0.64, -r * 0.34), c + Vector2(r * 0.40, r * 0.62), c + Vector2(-r * 0.40, r * 0.62), c + Vector2(-r * 0.64, -r * 0.34)])
+			_canvas_ctrl.draw_polyline(pts, col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.40, -r * 0.62), c + Vector2(r * 0.40, -r * 0.62), col, w, true)
+		"spark":
+			for k in range(8):
+				var a := float(k) * TAU / 8.0
+				var rad := r * (0.72 if k % 2 == 0 else 0.38)
+				_canvas_ctrl.draw_line(c, c + Vector2(cos(a), sin(a)) * rad, col, w, true)
+		"chisel":
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.56, -r * 0.60), c + Vector2(r * 0.26, r * 0.22), col, w * 1.4, true)
+			var tip := PackedVector2Array([c + Vector2(r * 0.14, r * 0.34), c + Vector2(r * 0.38, r * 0.10), c + Vector2(r * 0.68, r * 0.68), c + Vector2(r * 0.14, r * 0.34)])
+			_canvas_ctrl.draw_polyline(tip, col, w, true)
+		"crystal":
+			var pts := PackedVector2Array([c + Vector2(0, -r * 0.78), c + Vector2(r * 0.46, -r * 0.16), c + Vector2(r * 0.34, r * 0.70), c + Vector2(-r * 0.34, r * 0.70), c + Vector2(-r * 0.46, -r * 0.16), c + Vector2(0, -r * 0.78)])
+			_canvas_ctrl.draw_polyline(pts, col, w, true)
+			_canvas_ctrl.draw_line(c, c + Vector2(0, r * 0.70), col, w * 0.85, true)
+		"wave":
+			for rad_f in [0.24, 0.48, 0.72]:
+				_canvas_ctrl.draw_arc(c, r * rad_f, -PI * 0.8, PI * 0.8, 16, col, w * 0.9, true)
+		"scale":
+			_canvas_ctrl.draw_line(c + Vector2(0, -r * 0.64), c + Vector2(0, r * 0.68), col, w, true)
+			_canvas_ctrl.draw_line(c + Vector2(-r * 0.66, -r * 0.32), c + Vector2(r * 0.66, -r * 0.32), col, w, true)
+			_canvas_ctrl.draw_arc(c + Vector2(-r * 0.54, r * 0.14), r * 0.24, 0.0, PI, 12, col, w, true)
+			_canvas_ctrl.draw_arc(c + Vector2(r * 0.54, r * 0.14), r * 0.24, 0.0, PI, 12, col, w, true)
+		"compass":
+			_canvas_ctrl.draw_arc(c, r * 0.66, 0.0, TAU, 20, col, w, true)
+			var needle := PackedVector2Array([c + Vector2(0, -r * 0.52), c + Vector2(r * 0.18, 0), c + Vector2(0, r * 0.52), c + Vector2(-r * 0.18, 0), c + Vector2(0, -r * 0.52)])
+			_canvas_ctrl.draw_polyline(needle, col, w, true)
 		_:
 			_canvas_ctrl.draw_arc(c, r * 0.52, 0.0, TAU, 18, col, w, true)
 			_canvas_ctrl.draw_circle(c, r * 0.16, col)
@@ -651,24 +682,24 @@ func _on_canvas_input(event: InputEvent) -> void:
 			var dist := maxf(10.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
 			var mid := ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
 			if _pinch_prev_dist > 1.0:
-				_zoom = clampf(_zoom * (dist / _pinch_prev_dist), 0.42, 1.45)
-			_pan = (_pan + (mid - _pinch_prev_mid)).clamp(Vector2(-1150, -1350), Vector2(1150, 1350))
+				_zoom = clampf(_zoom * (dist / _pinch_prev_dist), 0.36, 1.45)
+			_pan = (_pan + (mid - _pinch_prev_mid)).clamp(Vector2(-1550, -1750), Vector2(1550, 1750))
 			_pinch_prev_dist = dist
 			_pinch_prev_mid = mid
 			_canvas_ctrl.queue_redraw()
 		elif _touches.size() == 1:
 			if event.position.distance_to(_drag_start_pos) > TAP_SLOP_PX:
 				_drag_moved = true
-			_pan = (_pan + (event.position - _last_drag_pos)).clamp(Vector2(-1150, -1350), Vector2(1150, 1350))
+			_pan = (_pan + (event.position - _last_drag_pos)).clamp(Vector2(-1550, -1750), Vector2(1550, 1750))
 			_last_drag_pos = event.position
 			_canvas_ctrl.queue_redraw()
 		_canvas_ctrl.accept_event()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_zoom = clampf(_zoom * 1.12, 0.42, 1.45)
+			_zoom = clampf(_zoom * 1.12, 0.36, 1.45)
 			_canvas_ctrl.queue_redraw()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_zoom = clampf(_zoom * 0.88, 0.42, 1.45)
+			_zoom = clampf(_zoom * 0.88, 0.36, 1.45)
 			_canvas_ctrl.queue_redraw()
 
 
@@ -713,35 +744,30 @@ func _update_info_card() -> void:
 	if _state.is_maxed(_selected_id):
 		_buy_btn.text = tr("TREE_UNLOCKED")
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#2A3528", 48, "#6BB87B", 1))
-		_buy_btn.add_theme_color_override("font_disabled_color", Color("#A9E8B5"))
+		FondoUI.apply_disabled_style(_buy_btn, 18, "#223326", "#58A86C", "#A9E8B5")
 	elif not _state.is_unlocked(_selected_id):
 		var pname := _state.node_display_name(str(n["parent"]))
 		_buy_btn.text = tr("TREE_LOCKED") % pname
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#261F1A", 48))
-		_buy_btn.add_theme_color_override("font_disabled_color", Color("#8A7D70"))
+		FondoUI.apply_disabled_style(_buy_btn, 18, "#231B16", "#3E3127", "#8A7D70")
 	elif not _state.is_stratum_met(_selected_id):
 		var req_s := _state.required_stratum(_selected_id)
 		var s_name := tr("STRATUM_%d" % clampi(req_s - 1, 0, 4))
 		_buy_btn.text = tr("TREE_REQ_STRATUM") % [req_s, s_name]
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#3B2915", 48, "#A67638", 1))
-		_buy_btn.add_theme_color_override("font_disabled_color", Color("#F5C77E"))
+		FondoUI.apply_disabled_style(_buy_btn, 18, "#3B2814", "#A67638", "#F5C77E")
 	else:
 		var cost := _state.cost_of(_selected_id)
 		_buy_btn.text = tr("TREE_FREE") if cost == 0 else (tr("TREE_BUY") % FondoGameState.format_int(cost))
 		var can := _state.can_buy(_selected_id)
 		_buy_btn.disabled = not can
 		if can:
-			var bg_hex := "#5EEAD4" if cost == 0 else "#F6B452"
-			var brd_hex := "#C5FFF6" if cost == 0 else "#FFE5A8"
-			_buy_btn.add_theme_stylebox_override("normal", _pill(bg_hex, 48, brd_hex, 2))
-			_buy_btn.add_theme_stylebox_override("pressed", _pill("#3BC2AE" if cost == 0 else "#DC9638", 48, brd_hex, 2))
-			_buy_btn.add_theme_color_override("font_color", Color("#102622") if cost == 0 else Color("#261505"))
+			if cost == 0:
+				FondoUI.apply_jade_button(_buy_btn, 18)
+			else:
+				FondoUI.apply_gold_button(_buy_btn, 18)
 		else:
-			_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 48))
-			_buy_btn.add_theme_color_override("font_disabled_color", Color("#988B7D"))
+			FondoUI.apply_disabled_style(_buy_btn, 18, "#2B221C", "#4A3A2E", "#988B7D")
 
 
 func _on_buy_pressed() -> void:

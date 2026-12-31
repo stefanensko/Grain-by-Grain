@@ -98,7 +98,7 @@ func setup(top_pad: float, bot_pad: float) -> void:
 
 	var ch_pill := PanelContainer.new()
 	ch_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ch_pill.add_theme_stylebox_override("panel", _pill("#1C140DE6", 28, "#C7965899", 2, 20, 20, 12, 12))
+	ch_pill.add_theme_stylebox_override("panel", FondoUI.plate_dark(14, 20, 10))
 	top_bar.add_child(ch_pill)
 
 	_chapter_lbl = Label.new()
@@ -116,9 +116,7 @@ func setup(top_pad: float, bot_pad: float) -> void:
 	_skip_btn.custom_minimum_size = Vector2(154, 72)
 	_skip_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_skip_btn.add_theme_font_size_override("font_size", 25)
-	_skip_btn.add_theme_stylebox_override("normal", _pill("#261C14EB", 36, "#9C7B56AA", 2))
-	_skip_btn.add_theme_stylebox_override("pressed", _pill("#3F3023F5", 36, "#F6B452", 2))
-	_skip_btn.add_theme_color_override("font_color", Color("#FFF6EB"))
+	FondoUI.apply_bronze_button(_skip_btn, 14, 20, 10)
 	_skip_btn.pressed.connect(_finish_now)
 	top_bar.add_child(_skip_btn)
 
@@ -137,10 +135,10 @@ func setup(top_pad: float, bot_pad: float) -> void:
 	_dots_ctrl.draw.connect(_draw_dots)
 	page_vbox.add_child(_dots_ctrl)
 
-	# 4. Bottom Glass Narrative Card
+	# 4. Bottom Sculpted Stone Narrative Card
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", _pill("#17100BF0", 36, "#D9A96CAA", 2, 28, 28, 26, 26))
+	card.add_theme_stylebox_override("panel", FondoUI.plate_dark(20, 28, 24))
 	page_vbox.add_child(card)
 
 	var vb := VBoxContainer.new()
@@ -151,33 +149,17 @@ func setup(top_pad: float, bot_pad: float) -> void:
 	_caption_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_caption_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_caption_lbl.custom_minimum_size = Vector2(0, 128)
-	_caption_lbl.add_theme_font_size_override("font_size", 27)
-	_caption_lbl.add_theme_color_override("font_color", Color("#FFF6EB"))
+	_caption_lbl.custom_minimum_size = Vector2(0, 132)
+	_caption_lbl.add_theme_font_size_override("font_size", 26)
+	_caption_lbl.add_theme_color_override("font_color", Color("#FAF0E1"))
 	vb.add_child(_caption_lbl)
 
 	_next_btn = Button.new()
 	_next_btn.custom_minimum_size = Vector2(0, 94)
 	_next_btn.add_theme_font_size_override("font_size", 30)
-	_next_btn.add_theme_stylebox_override("normal", _pill("#F6B452", 47, "#FFE5A8", 2))
-	_next_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 47, "#F5BE69", 2))
-	_next_btn.add_theme_color_override("font_color", Color("#261505"))
+	FondoUI.apply_gold_button(_next_btn, 18)
 	_next_btn.pressed.connect(_on_next)
 	vb.add_child(_next_btn)
-
-
-func _pill(hex: String, radius: int, border_hex: String = "", border_w: int = 0, ml: int = 20, mr: int = 20, mt: int = 12, mb: int = 12) -> StyleBoxFlat:
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(hex)
-	st.set_corner_radius_all(radius)
-	if border_w > 0 and not border_hex.is_empty():
-		st.border_color = Color(border_hex)
-		st.set_border_width_all(border_w)
-	st.content_margin_left = ml
-	st.content_margin_right = mr
-	st.content_margin_top = mt
-	st.content_margin_bottom = mb
-	return st
 
 
 func play_lore() -> void:
@@ -186,9 +168,9 @@ func play_lore() -> void:
 	var t_pyr := load("res://assets/textures/ending_1.jpg") as Texture2D
 	var t_seal := load("res://assets/textures/ending_2.jpg") as Texture2D
 	_slides = [
-		{ "tex": t_pyr,   "key": "LORE_SLIDE_1", "s0": 1.18, "s1": 1.06, "p0": Vector2(0.0, -50.0), "p1": Vector2(0.0, 28.0) },
-		{ "tex": t_storm, "key": "LORE_SLIDE_2", "s0": 1.06, "s1": 1.22, "p0": Vector2(-18.0, 20.0), "p1": Vector2(18.0, -55.0) },
-		{ "tex": t_seal,  "key": "LORE_SLIDE_3", "s0": 1.16, "s1": 1.05, "p0": Vector2(16.0, 35.0), "p1": Vector2(-12.0, -25.0) },
+		{ "tex": t_pyr,   "key": "LORE_SLIDE_1", "s0": 1.18, "s1": 1.06, "p0": Vector2(0.0, -50.0), "p1": Vector2(0.0, 28.0), "seal_crest": false },
+		{ "tex": t_storm, "key": "LORE_SLIDE_2", "s0": 1.06, "s1": 1.22, "p0": Vector2(-18.0, 20.0), "p1": Vector2(18.0, -55.0), "seal_crest": false },
+		{ "tex": t_seal,  "key": "LORE_SLIDE_3", "s0": 1.16, "s1": 1.05, "p0": Vector2(16.0, 35.0), "p1": Vector2(-12.0, -25.0), "seal_crest": false },
 	]
 	_chapter_lbl.text = tr("LORE_TITLE")
 	_start_playback()
@@ -200,9 +182,10 @@ func play_ending() -> void:
 	var t2 := load("res://assets/textures/ending_2.jpg") as Texture2D
 	var t3 := load("res://assets/textures/ending_3.jpg") as Texture2D
 	_slides = [
-		{ "tex": t1, "key": "END_1", "s0": 1.05, "s1": 1.18, "p0": Vector2(0.0, 25.0), "p1": Vector2(0.0, -50.0) },
-		{ "tex": t2, "key": "END_2", "s0": 1.06, "s1": 1.20, "p0": Vector2(-16.0, 15.0), "p1": Vector2(20.0, -30.0) },
-		{ "tex": t3, "key": "END_3", "s0": 1.05, "s1": 1.18, "p0": Vector2(0.0, 30.0), "p1": Vector2(0.0, -60.0) },
+		{ "tex": t1, "key": "END_1", "s0": 1.05, "s1": 1.18, "p0": Vector2(0.0, 25.0), "p1": Vector2(0.0, -50.0), "seal_crest": false },
+		{ "tex": t2, "key": "END_2", "s0": 1.06, "s1": 1.20, "p0": Vector2(-16.0, 15.0), "p1": Vector2(20.0, -30.0), "seal_crest": false },
+		{ "tex": t3, "key": "END_3", "s0": 1.05, "s1": 1.18, "p0": Vector2(0.0, 30.0), "p1": Vector2(0.0, -60.0), "seal_crest": false },
+		{ "tex": t3, "key": "END_4", "s0": 1.18, "s1": 1.06, "p0": Vector2(-14.0, -40.0), "p1": Vector2(14.0, 20.0), "seal_crest": true },
 	]
 	_chapter_lbl.text = tr("END_CHAPTER_TITLE")
 	_start_playback()
@@ -352,6 +335,30 @@ func _draw_parallax() -> void:
 		var px := float(d["x"]) * sz.x + sin(_slide_t * 1.1 + float(d["phase"])) * 16.0 + pshift.x * 2.2
 		var py := float(d["y"]) * sz.y + pshift.y * 1.8
 		_canvas_ctrl.draw_circle(Vector2(px, py), float(d["r"]), Color("#FFE08A", 0.45))
+
+	# Layer 3.5: Epilogue Completed Solar Seal floating in golden parallax (Slide 4 Finale!)
+	if bool(_slides[_slide_idx].get("seal_crest", false)):
+		var sc_pos := Vector2(sz.x * 0.5, sz.y * 0.42) + pshift * 2.4 + Vector2(0.0, sin(_slide_t * 1.8) * 14.0)
+		var sr := 165.0
+		_canvas_ctrl.draw_circle(sc_pos, sr * 1.45, Color("#FFD66B", 0.14 * fade))
+		_canvas_ctrl.draw_circle(sc_pos, sr * 1.15, Color("#FFE294", 0.22 * fade))
+		_canvas_ctrl.draw_circle(sc_pos, sr, Color("#2A1B0E", 0.88 * fade))
+		for k in range(8):
+			var a0 := -PI * 0.5 + float(k) * (TAU / 8.0) + 0.05
+			var a1 := -PI * 0.5 + float(k + 1) * (TAU / 8.0) - 0.05
+			var wpts := PackedVector2Array()
+			for step_i in range(7):
+				var a := lerpf(a0, a1, float(step_i) / 6.0)
+				wpts.append(sc_pos + Vector2(cos(a), sin(a)) * (sr * 0.90))
+			for step_i in range(6, -1, -1):
+				var a := lerpf(a0, a1, float(step_i) / 6.0)
+				wpts.append(sc_pos + Vector2(cos(a), sin(a)) * (sr * 0.36))
+			_canvas_ctrl.draw_colored_polygon(wpts, Color("#F5B84B", 0.96 * fade))
+		_canvas_ctrl.draw_arc(sc_pos, sr, 0.0, TAU, 48, Color("#FFF4C2", 0.95 * fade), 5.0, true)
+		_canvas_ctrl.draw_circle(sc_pos, sr * 0.34, Color("#FFF0B8", 0.95 * fade))
+		var g_txt := "★"
+		var gsz := _ui_font.get_string_size(g_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 56)
+		_canvas_ctrl.draw_string(_ui_font, sc_pos + Vector2(-gsz.x * 0.5, 20.0), g_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 56, Color("#3A2006", fade))
 
 	# Layer 4: Foreground bokeh sand/gold motes (3.6x parallax)
 	for d in _dust_fg:
