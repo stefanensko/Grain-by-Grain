@@ -443,10 +443,5 @@ func _draw_chamber_stage() -> void:
 
 
 func _draw_fragment_glyph(ctrl: Control, c: Vector2, r: float, idx: int, col: Color) -> void:
-	var sides := 3 + (idx % 6)
-	var pts := PackedVector2Array()
-	for k in range(sides):
-		var a := -PI * 0.5 + float(k) * TAU / float(sides)
-		pts.append(c + Vector2(cos(a), sin(a)) * r)
-	ctrl.draw_colored_polygon(pts, col)
-	ctrl.draw_circle(c, r * 0.30, Color("#241508"))
+	FondoUI.draw_deity_emblem(ctrl, c, r * 1.15, idx, col, Color("#1B1713"))
+

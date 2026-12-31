@@ -13,6 +13,7 @@ var _furnace_3d: FondoFurnace3D
 var _tree_overlay: FondoTreeOverlay
 var _relic_chamber: FondoRelicChamber
 var _ending_parallax: FondoEndingParallax
+var _title_screen: FondoTitleScreen
 
 var _multimesh_node: MultiMeshInstance2D
 var _multimesh: MultiMesh
@@ -108,6 +109,7 @@ var _canvas: CanvasLayer
 var _tree_canvas: CanvasLayer
 var _relic_canvas: CanvasLayer
 var _story_canvas: CanvasLayer
+var _title_canvas: CanvasLayer
 var _modal_canvas: CanvasLayer
 var _updater_canvas: CanvasLayer
 var _hud_root: Control
@@ -127,6 +129,8 @@ var _to_furnace_btn: Button
 var _to_dig_btn: Button
 var _pyramid_btn: Button
 var _hint_lbl: Label
+var _tut_panel: PanelContainer
+var _tut_lbl: Label
 var _stratum_lbl: Label
 var _debug_panel: PanelContainer
 var _debug_label: Label
@@ -158,7 +162,7 @@ static func _fill_rect(c: Control) -> void:
 func _sync_overlay_visibility() -> void:
 	if _hud_root == null:
 		return
-	var full_page_open := (_tree_overlay != null and _tree_overlay.visible) or (_relic_chamber != null and _relic_chamber.visible) or (_ending_parallax != null and _ending_parallax.visible)
+	var full_page_open := (_title_screen != null and _title_screen.visible) or (_tree_overlay != null and _tree_overlay.visible) or (_relic_chamber != null and _relic_chamber.visible) or (_ending_parallax != null and _ending_parallax.visible)
 	_hud_root.visible = not full_page_open
 
 
@@ -184,8 +188,10 @@ func _ready() -> void:
 	_update_camera_fit()
 	_refresh_hud(_state.get_stats(), _sim.get_stats())
 
-	if not _state.lore_v8_seen:
-		_ending_parallax.play_lore()
+	# Always greet the player with the dedicated Title Screen (Gioca / Storia / Impostazioni)
+	if _title_screen != null:
+		_title_screen.refresh_from_state(_state)
+		_title_screen.visible = true
 		_sync_overlay_visibility()
 
 
@@ -309,8 +315,8 @@ func _init_simulation() -> void:
 	_world_height = _sim.get_world_height()
 	_initial_surface_y = _sim.get_surface_y()
 
-	# Mount the 3D Furnace flush on top of the initial sand surface in world space (zero gap)!
-	_furnace_3d.setup(_world_width, _initial_surface_y + 4.0)
+	# Mount the 3D Furnace PERMANENTLY at the top of the shaft (_headroom), NEVER following the sand surface down!
+	_furnace_3d.setup(_world_width, _headroom + 4.0)
 
 	# In Sector 5, embed the solid Monumental Pyramid at the bottom so sand buries its exterior flanks & apex!
 	if _state.current_sector == _state.total_sectors - 1:
@@ -560,8 +566,7 @@ func _setup_ui() -> void:
 	_relic_btn.custom_minimum_size = Vector2(186, 62)
 	_relic_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_relic_btn.add_theme_font_size_override("font_size", 22)
-	FondoUI.apply_bronze_button(_relic_btn, 14, 14, 8)
-	_relic_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
+	FondoUI.apply_bronze_button(_relic_btn, 4, 14, 8)
 	_relic_btn.pressed.connect(func():
 		_reset_all_input_state()
 		_relic_chamber.open_chamber()
@@ -576,8 +581,8 @@ func _setup_ui() -> void:
 	_stratum_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_stratum_lbl.custom_minimum_size = Vector2(0, 58)
 	_stratum_lbl.add_theme_font_size_override("font_size", 21)
-	_stratum_lbl.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
-	_stratum_lbl.add_theme_stylebox_override("normal", FondoUI.plate_inset(12, 14, 8))
+	_stratum_lbl.add_theme_color_override("font_color", FondoUI.COL_PAPYRUS)
+	_stratum_lbl.add_theme_stylebox_override("normal", FondoUI.plate_inset(3, 14, 8))
 	sub_bar.add_child(_stratum_lbl)
 
 	_zoom_btn = Button.new()
@@ -585,8 +590,7 @@ func _setup_ui() -> void:
 	_zoom_btn.custom_minimum_size = Vector2(92, 62)
 	_zoom_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_zoom_btn.add_theme_font_size_override("font_size", 25)
-	FondoUI.apply_bronze_button(_zoom_btn, 14, 10, 8)
-	_zoom_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
+	FondoUI.apply_bronze_button(_zoom_btn, 4, 10, 8)
 	_zoom_btn.pressed.connect(_on_cycle_zoom)
 	sub_bar.add_child(_zoom_btn)
 
@@ -603,7 +607,7 @@ func _setup_ui() -> void:
 	_to_furnace_btn.offset_top = _top_hud_bottom_y() + 10.0
 	_to_furnace_btn.offset_bottom = _top_hud_bottom_y() + 74.0
 	_to_furnace_btn.add_theme_font_size_override("font_size", 24)
-	FondoUI.apply_gold_button(_to_furnace_btn, 14, 16, 8)
+	FondoUI.apply_gold_button(_to_furnace_btn, 4, 16, 8)
 	_to_furnace_btn.pressed.connect(func():
 		_cam_glide_target = _min_cam_y()
 	)
@@ -621,8 +625,7 @@ func _setup_ui() -> void:
 	_to_dig_btn.offset_top = _top_hud_bottom_y() + 510.0
 	_to_dig_btn.offset_bottom = _top_hud_bottom_y() + 574.0
 	_to_dig_btn.add_theme_font_size_override("font_size", 23)
-	FondoUI.apply_bronze_button(_to_dig_btn, 14, 16, 8)
-	_to_dig_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
+	FondoUI.apply_bronze_button(_to_dig_btn, 4, 16, 8)
 	_to_dig_btn.pressed.connect(func():
 		_cam_glide_target = _dig_surface_cam_y()
 	)
@@ -680,10 +683,32 @@ func _setup_ui() -> void:
 	_hint_lbl.offset_bottom = -(_bot_pad + 148.0)
 	_hint_lbl.add_theme_font_size_override("font_size", 23)
 	_hint_lbl.add_theme_color_override("font_color", FondoUI.COL_TEXT)
-	_hint_lbl.add_theme_stylebox_override("normal", FondoUI.plate_dark(14, 18, 10))
+	_hint_lbl.add_theme_stylebox_override("normal", FondoUI.plate_dark(4, 18, 10))
 	_hud_root.add_child(_hint_lbl)
 
-	# 5. Bottom One-Handed Architectural Dock (Carved Stone Tool Load Slab + Forged Gold Albero Slab)
+	# 4b. Dedicated Mid-Screen Tutorial Card (impossible to miss, click-through so you can dig/drag right through it!)
+	_tut_panel = PanelContainer.new()
+	_tut_panel.visible = false
+	_tut_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tut_panel.anchor_left = 0.08
+	_tut_panel.anchor_right = 0.92
+	_tut_panel.anchor_top = 0.43
+	_tut_panel.anchor_bottom = 0.43
+	_tut_panel.offset_top = -68.0
+	_tut_panel.offset_bottom = 68.0
+	_tut_panel.add_theme_stylebox_override("panel", FondoUI.plate_papyrus(4, 24, 18))
+	_hud_root.add_child(_tut_panel)
+
+	_tut_lbl = Label.new()
+	_tut_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tut_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_tut_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tut_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tut_lbl.add_theme_font_size_override("font_size", 28)
+	_tut_lbl.add_theme_color_override("font_color", FondoUI.COL_INK)
+	_tut_panel.add_child(_tut_lbl)
+
+	# 5. Bottom One-Handed Architectural Dock (Carved Stone Tool Load Slab + Terracotta Albero Slab)
 	var bot_bar := HBoxContainer.new()
 	bot_bar.anchor_left = 0.0
 	bot_bar.anchor_right = 1.0
@@ -700,7 +725,7 @@ func _setup_ui() -> void:
 	_hand_panel = PanelContainer.new()
 	_hand_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hand_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hand_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(18, 22, 14))
+	_hand_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(4, 22, 14))
 	bot_bar.add_child(_hand_panel)
 
 	var hand_hbox := HBoxContainer.new()
@@ -745,12 +770,12 @@ func _setup_ui() -> void:
 	_hand_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hbg := StyleBoxFlat.new()
 	hbg.bg_color = Color("#120C08")
-	hbg.set_corner_radius_all(5)
+	hbg.set_corner_radius_all(2)
 	hbg.border_width_top = 2
-	hbg.border_color = Color("#3F2E20")
+	hbg.border_color = Color("#574A3E")
 	var hfg := StyleBoxFlat.new()
-	hfg.bg_color = FondoUI.COL_GOLD_BODY
-	hfg.set_corner_radius_all(5)
+	hfg.bg_color = FondoUI.COL_TERRACOTTA_HI
+	hfg.set_corner_radius_all(2)
 	_hand_bar.add_theme_stylebox_override("background", hbg)
 	_hand_bar.add_theme_stylebox_override("fill", hfg)
 	hv.add_child(_hand_bar)
@@ -758,7 +783,7 @@ func _setup_ui() -> void:
 	_tree_btn = Button.new()
 	_tree_btn.text = ""
 	_tree_btn.custom_minimum_size = Vector2(286, 132)
-	FondoUI.apply_gold_button(_tree_btn, 18, 16, 12)
+	FondoUI.apply_gold_button(_tree_btn, 4, 16, 12)
 	_tree_btn.pressed.connect(func():
 		_reset_all_input_state()
 		_tree_overlay.open_tree()
@@ -777,13 +802,13 @@ func _setup_ui() -> void:
 	tree_ico.custom_minimum_size = Vector2(46, 46)
 	tree_ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	tree_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tree_ico.draw.connect(func(): _draw_tree_icon(tree_ico, FondoUI.COL_TEXT_DARK))
+	tree_ico.draw.connect(func(): _draw_tree_icon(tree_ico, FondoUI.COL_PAPYRUS))
 	tree_btn_content.add_child(tree_ico)
 
 	var tree_txt := Label.new()
 	tree_txt.text = tr("HUD_BTN_TREE")
 	tree_txt.add_theme_font_size_override("font_size", 35)
-	tree_txt.add_theme_color_override("font_color", FondoUI.COL_TEXT_DARK)
+	tree_txt.add_theme_color_override("font_color", FondoUI.COL_PAPYRUS)
 	tree_txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tree_btn_content.add_child(tree_txt)
 
@@ -879,6 +904,32 @@ func _setup_ui() -> void:
 			FondoSaveManager.save_atomic(_state)
 	)
 
+	# Layer 35: Dedicated Full-Screen Title / Start Menu (Gioca, Storia, Impostazioni)
+	_title_canvas = CanvasLayer.new()
+	_title_canvas.layer = 35
+	add_child(_title_canvas)
+	_title_screen = FondoTitleScreen.new()
+	_title_canvas.add_child(_title_screen)
+	var app_cfg: Dictionary = _cfg.get("app", {})
+	var ver_str := "v%s • Build %d" % [str(app_cfg.get("version_name", "0.11.0")), int(app_cfg.get("build_number", 11))]
+	_title_screen.setup(_top_pad, _bot_pad, ver_str)
+	_title_screen.play_pressed.connect(func():
+		_reset_all_input_state()
+		if not _state.lore_v8_seen:
+			_ending_parallax.play_lore()
+		_sync_overlay_visibility()
+	)
+	_title_screen.lore_pressed.connect(func():
+		_title_screen.visible = false
+		_reset_all_input_state()
+		_ending_parallax.play_lore()
+		_sync_overlay_visibility()
+	)
+	_title_screen.settings_pressed.connect(func():
+		_refresh_settings_labels()
+		_settings_backdrop.visible = true
+	)
+
 	# Layer 40: Centered Settings & Reset Modals
 	_modal_canvas = CanvasLayer.new()
 	_modal_canvas.layer = 40
@@ -892,7 +943,7 @@ func _setup_ui() -> void:
 
 	_update_panel = PanelContainer.new()
 	_update_panel.visible = false
-	_update_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(16, 20, 14))
+	_update_panel.add_theme_stylebox_override("panel", FondoUI.plate_dark(4, 20, 14))
 	_update_panel.anchor_left = 0.0
 	_update_panel.anchor_right = 1.0
 	_update_panel.anchor_top = 0.0
@@ -918,22 +969,21 @@ func _setup_ui() -> void:
 	_update_install_btn.visible = false
 	_update_install_btn.text = tr("UPD_BTN_INSTALL")
 	_update_install_btn.add_theme_font_size_override("font_size", 24)
-	FondoUI.apply_gold_button(_update_install_btn, 14, 18, 10)
+	FondoUI.apply_gold_button(_update_install_btn, 4, 18, 10)
 	_update_install_btn.pressed.connect(func(): _updater.trigger_install())
 	uh.add_child(_update_install_btn)
 
 	var uclose := Button.new()
 	uclose.text = "×"
 	uclose.add_theme_font_size_override("font_size", 28)
-	FondoUI.apply_bronze_button(uclose, 12, 16, 8)
+	FondoUI.apply_bronze_button(uclose, 4, 16, 8)
 	uclose.pressed.connect(func(): _update_panel.visible = false)
 	uh.add_child(uclose)
 
 	var end_dbg_btn := Button.new()
 	end_dbg_btn.text = "Anteprima Finale"
 	end_dbg_btn.add_theme_font_size_override("font_size", 20)
-	FondoUI.apply_bronze_button(end_dbg_btn, 12, 12, 6)
-	end_dbg_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
+	FondoUI.apply_bronze_button(end_dbg_btn, 4, 12, 6)
 	end_dbg_btn.pressed.connect(func():
 		_ending_parallax.play_ending()
 		_sync_overlay_visibility()
@@ -943,8 +993,7 @@ func _setup_ui() -> void:
 	var pyr_dbg_btn := Button.new()
 	pyr_dbg_btn.text = "Vai alla Piramide (S5)"
 	pyr_dbg_btn.add_theme_font_size_override("font_size", 20)
-	FondoUI.apply_bronze_button(pyr_dbg_btn, 12, 12, 6)
-	pyr_dbg_btn.add_theme_color_override("font_color", FondoUI.COL_JADE_HI)
+	FondoUI.apply_bronze_button(pyr_dbg_btn, 4, 12, 6)
 	pyr_dbg_btn.pressed.connect(func():
 		_state.current_sector = _state.total_sectors - 1
 		_state.sector_sold = _state.grains_per_sector - 38000
@@ -993,9 +1042,9 @@ func _draw_active_tool_icon(ctrl: Control) -> void:
 
 func _draw_gear_icon(ctrl: Control) -> void:
 	var c := ctrl.size * 0.5
-	var col := Color("#FCEAD2")
-	ctrl.draw_arc(c, 11.0, 0.0, TAU, 16, col, 3.2, true)
-	ctrl.draw_arc(c, 21.0, 0.0, TAU, 20, col, 3.2, true)
+	var col := FondoUI.COL_INK
+	ctrl.draw_arc(c, 11.0, 0.0, TAU, 16, col, 3.4, true)
+	ctrl.draw_arc(c, 21.0, 0.0, TAU, 20, col, 3.4, true)
 	for i in range(8):
 		var a := float(i) * TAU / 8.0
 		var dir := Vector2(cos(a), sin(a))
@@ -1005,7 +1054,7 @@ func _draw_gear_icon(ctrl: Control) -> void:
 func _draw_sound_icon(ctrl: Control) -> void:
 	var c := ctrl.size * 0.5
 	var on := bool(_state.settings.get("audio", true))
-	var col := Color("#FCEAD2") if on else Color("#9A8674")
+	var col := FondoUI.COL_INK if on else Color("#8C7A6B")
 	var heights := [14.0, 26.0, 38.0, 22.0, 14.0]
 	for i in range(5):
 		var x := c.x + float(i - 2) * 10.5
@@ -1185,14 +1234,27 @@ func _build_settings_modal(modal_layer: CanvasLayer, surf: String, cont: String,
 
 	var lore_btn := _make_setting_btn("#4A3420", "#FCE0A2")
 	lore_btn.text = tr("SET_REPLAY_LORE")
-	lore_btn.add_theme_color_override("font_color", FondoUI.COL_GOLD_HI)
 	lore_btn.pressed.connect(func():
 		_settings_backdrop.visible = false
+		if _title_screen != null:
+			_title_screen.visible = false
 		_reset_all_input_state()
 		_ending_parallax.play_lore()
 		_sync_overlay_visibility()
 	)
 	sv.add_child(lore_btn)
+
+	var menu_btn := _make_setting_btn("#4A3420", "#FCE0A2")
+	menu_btn.text = tr("SET_MAIN_MENU")
+	menu_btn.pressed.connect(func():
+		_settings_backdrop.visible = false
+		_reset_all_input_state()
+		if _title_screen != null:
+			_title_screen.refresh_from_state(_state)
+			_title_screen.visible = true
+		_sync_overlay_visibility()
+	)
+	sv.add_child(menu_btn)
 
 	_set_replay_end_btn = Button.new()
 	_set_replay_end_btn.visible = false
@@ -1374,8 +1436,8 @@ func _floor_cam_y() -> float:
 func _min_cam_y() -> float:
 	var vp := get_viewport_rect().size
 	var z := _camera.zoom.y if (_camera != null and _camera.zoom.y > 0.001) else (_get_base_zoom() * _user_zoom)
-	# Top of world-space 3D Furnace sits cleanly right below the compact Top HUD!
-	var furnace_top_world_y := (_initial_surface_y + 4.0) - FondoFurnace3D.FURNACE_WORLD_H
+	# Top of world-space 3D Furnace stays permanently at the top of the shaft (_headroom)!
+	var furnace_top_world_y := (_headroom + 4.0) - FondoFurnace3D.FURNACE_WORLD_H
 	var target_screen_y := _top_hud_bottom_y() + 8.0
 	var top_y := furnace_top_world_y + (vp.y * 0.5 - target_screen_y) / maxf(0.01, z)
 	return minf(top_y, _floor_cam_y())
@@ -1462,7 +1524,7 @@ func _pouch_rest_screen_pos() -> Vector2:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _tree_overlay.visible or _relic_chamber.visible or _ending_parallax.visible or _settings_backdrop.visible or _reset_backdrop.visible:
+	if (_title_screen != null and _title_screen.visible) or _tree_overlay.visible or _relic_chamber.visible or _ending_parallax.visible or _settings_backdrop.visible or _reset_backdrop.visible:
 		return
 	var st := _state.get_stats()
 	var now_ms := Time.get_ticks_msec()
@@ -2154,23 +2216,26 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 			has_uncovered = true
 			break
 
-	if _pyramid_btn.visible:
+	# Mid-Screen Tutorial Card (ONLY during tutorial_step 0..2, impossible to miss!)
+	if _tut_panel != null:
+		if _state.tutorial_step == 0:
+			_tut_panel.visible = true
+			_tut_lbl.text = tr("TUT_STEP_1")
+		elif _state.tutorial_step == 1:
+			_tut_panel.visible = true
+			_tut_lbl.text = tr("TUT_STEP_2")
+		elif _state.tutorial_step == 2:
+			_tut_panel.visible = true
+			_tut_lbl.text = tr("TUT_STEP_3")
+		else:
+			_tut_panel.visible = false
+
+	# Contextual bottom alert ONLY for real events — NEVER repeat basic instructions after the tutorial!
+	if _pyramid_btn.visible or (_tut_panel != null and _tut_panel.visible):
 		_hint_lbl.visible = false
 	elif _toast_timer > 0.0:
 		_hint_lbl.visible = true
 		_hint_lbl.text = _toast_msg
-	elif _auto_ascending:
-		_hint_lbl.visible = true
-		_hint_lbl.text = tr("HUD_ASCENDING_FURNACE")
-	elif _state.tutorial_step == 0:
-		_hint_lbl.visible = true
-		_hint_lbl.text = tr("TUT_STEP_1")
-	elif _state.tutorial_step == 1:
-		_hint_lbl.visible = true
-		_hint_lbl.text = tr("TUT_STEP_2")
-	elif _state.tutorial_step == 2:
-		_hint_lbl.visible = true
-		_hint_lbl.text = tr("TUT_STEP_3")
 	elif _compact_warn_timer > 0.0:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_COMPACT_SAND")
@@ -2186,15 +2251,9 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	elif has_uncovered:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_RELIC_READY")
-	elif _hand_grains > 0 and not bool(st["has_jar"]):
-		_hint_lbl.visible = true
-		_hint_lbl.text = tr("HUD_DRAG_TO_FURNACE")
 	elif cam_depth > 0.90 and rem_sector > 0 and _state.current_sector < _state.total_sectors - 1:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_SECTOR_LOCKED") % FondoGameState.format_int(rem_sector)
-	elif bool(st["has_jar"]) and _jar_grains > 0 and _state.sold < 600:
-		_hint_lbl.visible = true
-		_hint_lbl.text = tr("HUD_HINT_JAR")
 	else:
 		_hint_lbl.visible = false
 
@@ -2270,33 +2329,19 @@ func _draw_sculpted_relic_in_world(rp: Vector2, rs: float, wedge_idx: int, uncov
 	if uncov:
 		_helpers_node.draw_circle(c, rs * (1.42 + 0.22 * pulse), Color("#FFE082", 0.30))
 
-	# Outer carved sandstone-bronze medallion ring (8-sided ancient Solar Seal fragment)
-	var oct_outer := PackedVector2Array()
-	var oct_inner := PackedVector2Array()
+	# Outer carved obsidian-gold Egyptian Cartouche medallion + unique Deity Emblem!
+	var rim_col := Color("#D99B26") if not uncov else Color("#F7D47A")
+	var cart_pts := PackedVector2Array()
 	for k in range(8):
-		var a := -PI * 0.5 + float(k) * TAU / 8.0 + 0.12
-		oct_outer.append(c + Vector2(cos(a), sin(a)) * (rs * 0.90))
-		oct_inner.append(c + Vector2(cos(a), sin(a)) * (rs * 0.72))
-	_helpers_node.draw_colored_polygon(oct_outer, Color("#A97438") if not uncov else Color("#D99B42"))
-	_helpers_node.draw_colored_polygon(oct_inner, Color("#3B2816"))
+		var a := -PI * 0.5 + float(k) * TAU / 8.0 + PI / 8.0
+		cart_pts.append(c + Vector2(cos(a), sin(a)) * (rs * 0.92))
+	_helpers_node.draw_colored_polygon(cart_pts, rim_col)
+	_helpers_node.draw_circle(c, rs * 0.74, Color("#1C1712"))
+	_helpers_node.draw_arc(c, rs * 0.74, 0.0, TAU, 24, rim_col, 2.0, true)
 
-	# Highlighted golden wedge corresponding to this exact piece (1..8) of the Solar Seal!
-	var wa0 := -PI * 0.5 + float(wedge_idx % 8) * (TAU / 8.0) + 0.06
-	var wa1 := wa0 + (TAU / 8.0) - 0.12
-	var wedge_pts := PackedVector2Array([c])
-	for s in range(7):
-		var a := lerpf(wa0, wa1, float(s) / 6.0)
-		wedge_pts.append(c + Vector2(cos(a), sin(a)) * (rs * 0.70))
-	_helpers_node.draw_colored_polygon(wedge_pts, Color("#FFD86B") if uncov else Color("#E8AE48"))
-
-	# Engraved golden solar rings & runes across the medallion face
-	var rune_col := Color("#FFF5CE") if uncov else Color("#F5C878", 0.92)
-	_helpers_node.draw_arc(c, rs * 0.72, 0.0, TAU, 24, rune_col, 2.0, true)
-	_helpers_node.draw_arc(c, rs * 0.34, 0.0, TAU, 18, rune_col, 1.8, true)
-	_helpers_node.draw_circle(c, rs * 0.16, Color("#FFE89E"))
-	for k in range(8):
-		var a := -PI * 0.5 + float(k) * TAU / 8.0
-		_helpers_node.draw_line(c + Vector2(cos(a), sin(a)) * (rs * 0.35), c + Vector2(cos(a), sin(a)) * (rs * 0.70), Color("#8C6230", 0.75), 1.3, true)
+	# Unique Egyptian Pyramid Deity Emblem (Horus, Khepri, Iside, Anubi, Ma'at, Osiride, Thoth, Ra)
+	var glyph_col := Color("#FFF3C4") if uncov else Color("#F2C464")
+	FondoUI.draw_deity_emblem(_helpers_node, c, rs * 0.58, wedge_idx, glyph_col, Color("#1C1712"))
 
 	if not uncov:
 		# Overlying sand crest resting physically on the upper rim + clear teal/gold liberation progress ring!

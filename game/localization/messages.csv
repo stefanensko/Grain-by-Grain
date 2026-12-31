@@ -144,29 +144,29 @@ N_RILEVATORE_NAME,Rilevatore
 N_RILEVATORE_DESC,Fa brillare più intensamente le reliquie vicine sotto la sabbia.
 N_FORTUNA_NAME,Fortuna
 N_FORTUNA_DESC,Aumenta il valore bonus trovato attorno alle reliquie (+8% a livello).
-R1_NAME,Scheggia d'Alba
-R1_LORE,Il primo frammento del Sigillo. Conserva ancora il calore del sole antico.
+R1_NAME,Occhio di Horus
+R1_LORE,"Il sacro Occhio Wadjet del dio falco: veglia sugli scavi e amplia il raggio della tua presa."
 R1_POWER,+5% raggio di raccolta (unico)
-R2_NAME,Punta di Quarzo
-R2_LORE,Un cristallo intagliato per incidere l'arenaria compatta senza sforzo.
+R2_NAME,Scarabeo di Khepri
+R2_LORE,"Lo scarabeo alato che spinge il sole dell'alba: incide l'arenaria compatta senza sforzo."
 R2_POWER,−8% durezza del terreno (unico)
-R3_NAME,Anello d'Ocra
-R3_LORE,Un arco d'oro opaco che risuona quando la sabbia scivola sopra.
+R3_NAME,Ankh di Iside
+R3_LORE,"La chiave della vita eterna: infonde splendore dorato in ogni granello estratto dal pozzo."
 R3_POWER,+6% valore di ogni granello (unico)
-R4_NAME,Occhio di Terracotta
-R4_LORE,Sembra guidare le formiche e le talpe lungo le vene più morbide.
+R4_NAME,Maschera di Anubi
+R4_LORE,"Il volto del dio sciacallo custode delle tombe: guida formiche e talpe nei cunicoli più veloci."
 R4_POWER,+8% velocità di formiche e talpe (unico)
-R5_NAME,Ingranaggio del Vento
-R5_LORE,Una ruota dentata perfettamente bilanciata dai costruttori della Piramide.
+R5_NAME,Bilancia di Ma'at
+R5_LORE,"I piatti della dea dell'equilibrio: bilanciano le funi e accelerano il ritmo delle carrucole."
 R5_POWER,+10% velocità delle carrucole (unico)
-R6_NAME,Lente di Rame
-R6_LORE,Riflette la luce della Fornace rivelando le pagliuzze d'oro nascoste.
+R6_NAME,Scettro di Osiride
+R6_LORE,"Il pastorale e il flagello del sovrano dell'oltretomba: svelano le pagliuzze d'oro nascoste."
 R6_POWER,+3% probabilità granelli d'oro (unico)
-R7_NAME,Cuore di Basalto
-R7_LORE,Pesante e freddo: spacca la roccia scura degli strati più profondi.
+R7_NAME,Piuma di Thoth
+R7_LORE,"La piuma lunare dello scriba divino: conosce le fratture segrete del basalto profondo."
 R7_POWER,−12% durezza negli strati profondi (unico)
-R8_NAME,Corona del Fondo
-R8_LORE,L'ultimo pezzo del Sigillo. La Piramide ora attende solo la tua mano.
+R8_NAME,Disco Solare di Ra
+R8_LORE,"Il cuore fiammeggiante del dio del Sole: l'ultimo sigillo che risveglia la Grande Piramide."
 R8_POWER,+12% monete da ogni fusione in Fornace (unico)
 LORE_SLIDE_1,"Secoli fa, nelle profondità di questo canyon sorgeva una maestosa Piramide di arenaria, custodita da un antico Sigillo Solare forgiato in otto frammenti d'oro."
 LORE_SLIDE_2,"Una tempesta di sabbia senza fine spazzò la valle: il Sigillo si spezzò in otto reliquie disperse negli strati, e cinque milioni di granelli seppellirono la Piramide."
@@ -225,3 +225,11 @@ RELIC_ALL_FOUND,"Tutti gli 8 frammenti del Sigillo sono stati ricomposti! Scava 
 END_4,"Il Sigillo del Sole splende ora per sempre sul Fondo. Sei diventato il Custode della Piramide: continua a scavare in Modalità Libera con un bonus permanente del +25% al valore di ogni granello!"
 END_REPLAY_BTN,"Rivedi il Finale (Parallasse)"
 HUD_GUARDIAN_BADGE,"★ Custode della Piramide (+25%)"
+TITLE_SUB,"IL SIGILLO DELLA PIRAMIDE"
+TITLE_PLAY,"GIOCA"
+TITLE_CONTINUE,"CONTINUA SCAVO"
+TITLE_LORE,"STORIA"
+TITLE_SETTINGS,"IMPOSTAZIONI"
+TITLE_PROGRESS,"Settore %d/%d  •  Sigillo %d/8  •  %s €"
+SET_MAIN_MENU,"Torna al Menu Principale"
+
