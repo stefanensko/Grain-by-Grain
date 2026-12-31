@@ -1,0 +1,7 @@
+{
+  "build_number": 11,
+  "version_name": "0.11.0",
+  "tag": "build-11",
+  "apk_url": "https://raw.githubusercontent.com/stefanensko/Grain-by-Grain/releases/fondo.apk",
+  "notes": "Nuovo stile grafico Editorial Cartouche (papiro avorio, ossidiana, terracotta) su tutti i bottoni, nuova schermata iniziale (Gioca/Storia/Impostazioni), 8 Reliquie delle divinità egizie (Horus, Khepri, Iside, Anubi, Ma'at, Osiride, Thoth, Ra), Fornace bloccata in cima al pozzo, tutorial a centro schermo e rimozione dei messaggi ripetitivi."
+}
