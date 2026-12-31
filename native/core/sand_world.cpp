@@ -31,6 +31,7 @@ void SandWorld::init(int64_t count, const SandParams &params, uint32_t seed) {
 		awake_.clear();
 		wake_queue_.clear();
 		touched2_.clear();
+		obstacles_.clear();
 	}
 	const float rmax = p_.r_base * (1.0f + p_.r_var);
 	cs_ = 2.0f * rmax * 1.15f;
@@ -387,12 +388,83 @@ bool SandWorld::is_point_exposed(float px, float py, float radius) const {
 	const float x1 = std::min(p_.width - 2.0f, px + hw);
 	const float y0 = std::max(0.0f, py - ph);
 	const float y1 = std::min(height_, py);
-	const float area = (x1 - x0) * (y1 - y0);
+	float area = (x1 - x0) * (y1 - y0);
 	if (area <= 1.0f) return true;
+	// Subtract any solid obstacle disc overlap inside the probe window so sand *under* a buried relic is not misclassified as open air
+	for (const auto &obs : obstacles_) {
+		const float ox0 = std::max(x0, obs.x - obs.r);
+		const float ox1 = std::min(x1, obs.x + obs.r);
+		const float oy0 = std::max(y0, obs.y - obs.r);
+		const float oy1 = std::min(y1, obs.y + obs.r);
+		if (ox1 > ox0 && oy1 > oy0) {
+			area -= (ox1 - ox0) * (oy1 - oy0) * 0.82f;
+		}
+	}
+	if (area <= 8.0f) return false;
 	const float solid_density = 1.0f / (4.10f * p_.r_base * p_.r_base);
 	const int expected_solid = (int)(area * solid_density);
 	const int actual = count_grains_in_rect(x0, y0, x1, y1);
 	return actual < (int)(expected_solid * 0.76f);
+}
+
+void SandWorld::set_obstacles(const float *xyr, int count, bool carve_sleeping) {
+	obstacles_.clear();
+	if (xyr == nullptr || count <= 0) return;
+	obstacles_.reserve((size_t)count);
+	for (int k = 0; k < count; ++k) {
+		ObstacleDisc d;
+		d.x = xyr[k * 3 + 0];
+		d.y = xyr[k * 3 + 1];
+		d.r = xyr[k * 3 + 2];
+		if (d.r > 1.0f) obstacles_.push_back(d);
+	}
+	if (!carve_sleeping || obstacles_.empty()) return;
+
+	std::vector<int32_t> to_remove;
+	for (const auto &obs : obstacles_) {
+		const int cx0 = cell_x(obs.x - obs.r - 2.0f), cx1 = cell_x(obs.x + obs.r + 2.0f);
+		const int cy0 = cell_y(obs.y - obs.r - 2.0f), cy1 = cell_y(obs.y + obs.r + 2.0f);
+		for (int cy = cy0; cy <= cy1; ++cy) {
+			for (int cx = cx0; cx <= cx1; ++cx) {
+				for (int32_t j = head1_[(size_t)cy * gw_ + cx]; j >= 0; j = next1_[j]) {
+					const float dx = x_[j] - obs.x, dy = y_[j] - obs.y;
+					const float rr = obs.r + r_[j] * 0.4f;
+					if (dx * dx + dy * dy < rr * rr) to_remove.push_back(j);
+				}
+			}
+		}
+	}
+	for (int32_t j : to_remove) {
+		if (state_[j] == SLEEP) {
+			remove_sleeper(j);
+			state_[j] = REMOVED;
+			if (remaining_ > 0) remaining_--;
+		}
+	}
+}
+
+float SandWorld::get_column_surface_y(float x, float half_w) const {
+	const float x0 = std::max(0.0f, x - half_w);
+	const float x1 = std::min(p_.width, x + half_w);
+	const int cx0 = cell_x(x0), cx1 = cell_x(x1);
+	float best_y = height_;
+	for (int cy = std::max(0, top_scan_row_); cy < gh_; ++cy) {
+		const int32_t *row = &head1_[(size_t)cy * gw_];
+		for (int cx = cx0; cx <= cx1; ++cx) {
+			for (int32_t j = row[cx]; j >= 0; j = next1_[j]) {
+				if (x_[j] >= x0 && x_[j] <= x1 && y_[j] < best_y) {
+					best_y = y_[j];
+				}
+			}
+		}
+		if (best_y < height_) break;
+	}
+	for (int32_t j : awake_) {
+		if (x_[j] >= x0 && x_[j] <= x1 && y_[j] < best_y) {
+			best_y = y_[j];
+		}
+	}
+	return best_y;
 }
 
 void SandWorld::set_pyramid_solid(bool enabled, float apex_x, float apex_y, float base_half_w, float base_y) {
@@ -586,6 +658,26 @@ void SandWorld::solve_pyramid(int32_t i) {
 	}
 }
 
+void SandWorld::solve_obstacles(int32_t i) {
+	const float ri = r_[i];
+	for (const auto &obs : obstacles_) {
+		const float dx = x_[i] - obs.x;
+		const float dy = y_[i] - obs.y;
+		const float rr = obs.r + ri;
+		if (std::fabs(dx) >= rr || std::fabs(dy) >= rr) continue;
+		const float d2 = dx * dx + dy * dy;
+		if (d2 >= rr * rr) continue;
+		const float d = std::sqrt(d2);
+		float nx = 0.0f, ny = -1.0f;
+		if (d > 1e-6f) { nx = dx / d; ny = dy / d; }
+		const float pen = rr - d;
+		x_[i] += nx * pen;
+		y_[i] += ny * pen;
+		flags_[i] |= 2;
+		apply_friction(i, -1, nx, ny, pen, 1.0f, 0.0f);
+	}
+}
+
 void SandWorld::solve_pusher(int32_t i) {
 	const float dx = x_[i] - pusher_x_, dy = y_[i] - pusher_y_;
 	const float rr = r_[i] + pusher_r_;
@@ -617,15 +709,18 @@ void SandWorld::substep(float h) {
 		next2_[i] = head2_[c];
 		head2_[c] = i;
 	}
+	const bool has_obs = !obstacles_.empty();
 	for (int it = 0; it < p_.iterations; ++it) {
 		for (int32_t i : awake_) {
 			solve_contacts(i, h);
+			if (has_obs) solve_obstacles(i);
 			if (pyramid_on_) solve_pyramid(i);
 			solve_bounds(i);
 			if (pusher_on_) solve_pusher(i);
 		}
 	}
 	for (int32_t i : awake_) {
+		if (has_obs) solve_obstacles(i);
 		if (pyramid_on_) solve_pyramid(i);
 		solve_bounds(i); // walls always win
 	}

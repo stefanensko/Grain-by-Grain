@@ -16,5 +16,6 @@ All assets in FONDO are either original/procedurally generated or free-licensed 
 | App Icon | `game/icon.svg` | Original vector SVG created for FONDO | Project license (original) |
 | UI Styling & Palette | `game/data/sandbox_config.json` | Original Material 3 Expressive-inspired warm palette tokens | Project license (original) |
 | Granular Sand Audio | `game/scripts/sand_audio.gd` | Original procedural real-time granular audio synthesis (`AudioStreamGenerator`) | Project license (original) |
+| World-Space 3D Furnace & Flames | `game/scripts/furnace_3d.gd` | Original procedural Godot 4.8 `World3D` masonry, riveted bronze arch, dynamic `OmniLight3D`, and animated 3D flame meshes | Project license (original) |
 
 *Relic artwork and deeper-layer assets will be documented here as they are introduced in Tappa 3+.*

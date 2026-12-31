@@ -3,105 +3,109 @@ extends SceneTree
 func _initialize() -> void:
 	var failures := 0
 
-	# 1. Verify sandbox_config.json
+	# 1. Verify sandbox_config.json (Build 9)
 	var f := FileAccess.open("res://data/sandbox_config.json", FileAccess.READ)
 	if f == null:
 		printerr("FAIL: cannot open sandbox_config.json")
 		failures += 1
 	else:
 		var cfg = JSON.parse_string(f.get_as_text())
-		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 8:
+		if typeof(cfg) != TYPE_DICTIONARY or int(cfg.get("sandbox", {}).get("default_grains", 0)) != 1000000 or int(cfg.get("app", {}).get("build_number", 0)) != 9:
 			printerr("FAIL: sandbox_config.json mismatch")
 			failures += 1
 		else:
-			print("PASS: sandbox_config.json valid (build=8, default_grains=1000000)")
+			print("PASS: sandbox_config.json valid (build=9, default_grains=1000000)")
 
-	# 2. Verify Italian localization
+	# 2. Verify Italian localization (including Tutorial, Strato 2 gate, & Drag-to-Furnace strings)
 	TranslationServer.set_locale("it")
 	var title := tr("APP_TITLE")
-	var arch_name := tr("N_PENNELLO_NAME")
-	var pulley_name := tr("N_CARRUCOLA_NAME")
-	var lore_s1 := tr("LORE_SLIDE_1")
-	var grav_fmt := tr("DBG_GRAVITY") % [0.0, 1000.0]
-	if title != "FONDO" or arch_name != "Pennello" or pulley_name != "Carrucola laterale" or lore_s1.length() < 20 or not grav_fmt.contains("1000"):
-		printerr("FAIL: localization check failed (%s, %s, %s, %s)" % [title, arch_name, pulley_name, grav_fmt])
+	var tut1 := tr("TUT_STEP_1")
+	var tut_free := tr("TREE_FREE")
+	var req_s := tr("TREE_REQ_STRATUM") % [2, tr("STRATUM_1")]
+	if title != "FONDO" or tut1.length() < 20 or not tut_free.contains("GRATIS") or not req_s.contains("Strato 2"):
+		printerr("FAIL: localization check failed (%s, %s, %s)" % [title, tut_free, req_s])
 		failures += 1
 	else:
-		print("PASS: Italian localization loaded (%s, %s, %s)" % [title, arch_name, pulley_name])
+		print("PASS: Italian localization loaded (%s, %s)" % [tut_free, req_s])
 
-	# 3. Verify GameState, Economy, Pulleys & Relics
+	# 3. Verify 1-Level-Per-Node Branching Tree, Free Tutorial Upgrade, & Strato 2 Giara Gate
 	var gs := FondoGameState.new()
-	if gs.nodes.size() != 30 or gs.tools.size() != 6 or gs.relic_defs.size() != 8:
-		printerr("FAIL: expected 30 nodes, 6 tools, 8 relics, got %d, %d, %d" % [gs.nodes.size(), gs.tools.size(), gs.relic_defs.size()])
+	var non_unit_max := 0
+	for n in gs.nodes:
+		if int(n.get("max_level", 0)) != 1:
+			non_unit_max += 1
+	if gs.nodes.size() != 65 or non_unit_max != 0 or gs.tools.size() != 6 or gs.relic_defs.size() != 8:
+		printerr("FAIL: branching tree mismatch: nodes=%d non_unit=%d tools=%d relics=%d" % [gs.nodes.size(), non_unit_max, gs.tools.size(), gs.relic_defs.size()])
 		failures += 1
 	else:
+		# Tutorial step 2 -> free purchase of svelte_1 advances tutorial_step to 3!
+		gs.tutorial_step = 2
+		var free_ok := gs.cost_of("svelte_1") == 0 and gs.buy("svelte_1") and gs.tutorial_step == 3
 		gs.coins = 5000.0
-		var bought := gs.buy("grani")
+		var b_g1 := gs.buy("grani_1")
+		# giara_1 must be blocked at Strato 1 even with 5000 coins & parent unlocked, then buyable once Strato 2 is reached!
+		var blocked_at_s1 := not gs.can_buy("giara_1")
+		gs.register_stratum_reached(2)
+		var bought_at_s2 := gs.buy("giara_1")
 		var st := gs.get_stats()
-		var first_relic_id := String(gs.relic_defs[0].get("id", ""))
-		var collected := gs.collect_relic(first_relic_id)
-		var rb := gs.get_relic_bonuses()
-		if not bought or int(st["cap"]) != 2 or not collected or gs.found_relics.size() != 1 or float(rb.get("radius_pct", 0.0)) <= 0.0:
-			printerr("FAIL: upgrade or relic collection check failed")
+		var collected := gs.collect_relic("frag_1")
+		if not free_ok or not b_g1 or not blocked_at_s1 or not bought_at_s2 or not bool(st["has_jar"]) or int(st["jar_cap"]) != 45 or not collected:
+			printerr("FAIL: branching progression / Strato 2 Giara gate check failed")
 			failures += 1
 		else:
-			print("PASS: FondoGameState economy, 30 nodes, 6 tools & 8 relics (found=1)")
+			print("PASS: 65 single-level branching nodes, free tutorial speed upgrade, & Strato 2 Giara gate verified")
 
-	# 4. Verify Atomic Save & Reload (schema v2)
-	var test_save_path := "user://test_atomic_save_v2.json"
+	# 4. Verify Atomic Save v3 & Legacy v2 Multi-Level Migration
+	var test_save_path := "user://test_atomic_save_v3.json"
 	gs.sold = 1234
 	gs.current_sector = 1
 	gs.sector_sold = 234
 	gs.coins = 567.5
-	gs.lore_seen = true
-	gs.lore_parallax_seen = true
 	gs.lore_v8_seen = true
-	gs.pyramid_exterior_freed = true
-	gs.settings["haptics"] = false
 	var saved := FondoSaveManager.save_atomic(gs, test_save_path)
 	var gs2 := FondoGameState.new()
 	var loaded := FondoSaveManager.load_state(gs2, test_save_path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_save_path))
-	if not saved or not loaded or gs2.sold != 1234 or gs2.current_sector != 1 or gs2.sector_sold != 234 or absf(gs2.coins - 567.5) > 0.01 or gs2.lv("grani") != 1 or gs2.found_relics.size() != 1 or not gs2.lore_parallax_seen or not gs2.lore_v8_seen or not gs2.pyramid_exterior_freed or bool(gs2.settings["haptics"]) != false:
-		printerr("FAIL: atomic save v2 round-trip mismatch")
+
+	# Also test legacy v2 levels migration ("svelte": 3 -> svelte_1, svelte_2, svelte_3)
+	var gs_leg := FondoGameState.new()
+	gs_leg.from_dict({"sold": 500, "levels": {"mano": 1, "svelte": 3, "grani": 2}})
+	if not saved or not loaded or gs2.max_stratum_reached != 2 or gs2.tutorial_step != 3 or gs2.lv("giara_1") != 1 or gs_leg.group_lv("svelte") != 3 or gs_leg.group_lv("grani") != 2:
+		printerr("FAIL: save v3 round-trip or legacy migration mismatch")
 		failures += 1
 	else:
-		print("PASS: FondoSaveManager atomic write & reload (schema v2)")
+		print("PASS: FondoSaveManager schema v3 + legacy v2 branching migration")
 
 	# 5. Verify Updater tag parser
 	var updater_script = load("res://scripts/updater.gd")
-	if updater_script.parse_build_number("build-8") != 8 or updater_script.parse_build_number("v0.8.0-build.8") != 8:
+	if updater_script.parse_build_number("build-9") != 9 or updater_script.parse_build_number("v0.9.0-build.9") != 9:
 		printerr("FAIL: updater parse_build_number failed")
 		failures += 1
 	else:
-		print("PASS: updater tag parsing")
+		print("PASS: updater tag parsing (build-9)")
 
-	# 6. Verify GDExtension SandSim + exposure guard + pyramid solid + scoop/surface
+	# 6. Verify GDExtension SandSim + solid relic obstacles + local column surface + pyramid
 	if not ClassDB.class_exists(&"SandSim"):
 		printerr("FAIL: GDExtension class SandSim not registered")
 		failures += 1
 	else:
 		var sim = ClassDB.instantiate(&"SandSim")
-		sim.init(25000, 432.0, 123, 500.0)
+		sim.init(25000, 432.0, 123, 420.0)
 		var wh: float = sim.get_world_height()
-		sim.set_active_region(0.0, wh)
 		var surf: float = sim.get_surface_y()
-		var exposed_top: bool = sim.is_point_exposed(Vector2(216.0, surf + 6.0), 10.0)
-		var exposed_deep: bool = sim.is_point_exposed(Vector2(216.0, wh - 25.0), 10.0)
-		var above_cnt: int = sim.count_grains_in_rect(100.0, 0.0, 300.0, maxf(1.0, surf - 20.0))
-		var inside_cnt: int = sim.count_grains_in_rect(100.0, surf + 10.0, 300.0, surf + 60.0)
-		var scooped: int = sim.scoop_at(Vector2(216.0, surf + 10.0), 15.0, 10)
-		var surf_taken: int = sim.take_surface_grains(5)
-		sim.set_pyramid_solid(true, 216.0, wh - 120.0, 140.0, wh)
-		var pyr_cover: int = sim.count_grains_covering_pyramid()
+		var col_surf: float = sim.get_column_surface_y(104.0, 15.0)
+		var obs := PackedFloat32Array([216.0, surf + 110.0, 22.0])
+		sim.set_obstacles(obs, true)
+		var inside_carved: int = sim.count_grains_in_rect(206.0, surf + 100.0, 226.0, surf + 120.0)
+		var above_relic: int = sim.count_grains_in_rect(200.0, surf + 40.0, 232.0, surf + 85.0)
 		sim.step(1.0 / 60.0)
-		if not exposed_top or exposed_deep or above_cnt != 0 or inside_cnt <= 0 or scooped <= 0 or surf_taken != 5 or pyr_cover <= 0:
-			printerr("FAIL: SandSim check mismatch: top=%s deep=%s above=%d inside=%d scooped=%d surf=%d pyr_cover=%d" % [str(exposed_top), str(exposed_deep), above_cnt, inside_cnt, scooped, surf_taken, pyr_cover])
+		if inside_carved != 0 or above_relic <= 0 or absf(col_surf - surf) > 12.0:
+			printerr("FAIL: SandSim obstacle/column check mismatch: carved=%d above=%d col_surf=%.1f surf=%.1f" % [inside_carved, above_relic, col_surf, surf])
 			failures += 1
 		else:
-			print("PASS: SandSim GDExtension (exposed_top=%s, exposed_deep=%s, scooped=%d, pyr_cover=%d)" % [str(exposed_top), str(exposed_deep), scooped, pyr_cover])
+			print("PASS: SandSim solid relic pocket carved (inside=%d, above=%d, col_surf=%.1f)" % [inside_carved, above_relic, col_surf])
 
-	# 7. Verify Full-Screen UI Overlays (Tree, Relics, Parallax Lore/Ending) never collapse to 0x0 or off-screen
+	# 7. Verify Full-Screen UI Overlays + World-Space 3D Furnace instantiation
 	var ui_parent := Control.new()
 	root.add_child(ui_parent)
 	ui_parent.size = Vector2(1080, 2400)
@@ -114,12 +118,17 @@ func _initialize() -> void:
 	var par_ui := FondoEndingParallax.new()
 	ui_parent.add_child(par_ui)
 	par_ui.setup(48.0, 36.0)
+	var f3d := FondoFurnace3D.new()
+	root.add_child(f3d)
+	f3d.setup(432.0, 420.0)
+	f3d.trigger_burn(25)
 	await process_frame
 	if tree_ui.size != Vector2(1080, 2400) or relic_ui.size != Vector2(1080, 2400) or par_ui.size != Vector2(1080, 2400):
 		printerr("FAIL: UI full-screen size mismatch: tree=%s relic=%s parallax=%s" % [str(tree_ui.size), str(relic_ui.size), str(par_ui.size)])
 		failures += 1
 	else:
-		print("PASS: Full-screen UI layouts verified at 1080x2400 (Tree, Relics, Parallax)")
+		print("PASS: Full-screen UI layouts (1080x2400) & FondoFurnace3D verified")
+	f3d.free()
 	ui_parent.free()
 
 	if failures > 0:

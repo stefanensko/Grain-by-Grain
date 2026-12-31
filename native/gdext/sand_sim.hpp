@@ -32,6 +32,9 @@ public:
 	int count_grains_in_rect(float x0, float y0, float x1, float y1) const;
 	void set_pyramid_solid(bool enabled, float apex_x, float apex_y, float base_half_w, float base_y);
 	int count_grains_covering_pyramid() const;
+	void set_obstacles(const PackedFloat32Array &xyr, bool carve_sleeping);
+	void wake_at(Vector2 pos, float radius);
+	float get_column_surface_y(float x, float half_w) const;
 	int64_t get_remaining_count() const;
 	void set_pusher(bool active, Vector2 pos, float radius);
 	void set_awake_budget(int budget);

@@ -12,12 +12,15 @@ signal purchased(node_id: String)
 
 var _state: FondoGameState
 var _theme_cfg: Dictionary = {}
-var _selected_id: String = "grani"
+var _selected_id: String = "grani_1"
 var _ui_font: Font
 
 var _canvas_ctrl: Control
+var _tut_banner: PanelContainer
+var _tut_label: Label
+var _pulse_t: float = 0.0
 var _pan: Vector2 = Vector2.ZERO
-var _zoom: float = 0.80
+var _zoom: float = 0.90
 var _touches: Dictionary = {}
 var _drag_moved: bool = false
 var _drag_start_pos: Vector2 = Vector2.ZERO
@@ -32,9 +35,9 @@ var _info_desc: Label
 var _info_diff: Label
 var _buy_btn: Button
 
-const CELL_X := 164.0
-const CELL_Y := 152.0
-const NODE_HALF := 52.0
+const CELL_X := 162.0
+const CELL_Y := 150.0
+const NODE_HALF := 49.0
 const TAP_SLOP_PX := 34.0
 
 
@@ -146,6 +149,26 @@ func setup(state: FondoGameState, theme_cfg: Dictionary, top_pad: float, bot_pad
 	)
 	hdr.add_child(close_btn)
 
+	# Optional Tutorial Step 3 Banner (visible only when tutorial_step == 2)
+	var tut_margin := MarginContainer.new()
+	tut_margin.add_theme_constant_override("margin_left", 26)
+	tut_margin.add_theme_constant_override("margin_right", 26)
+	tut_margin.add_theme_constant_override("margin_top", 10)
+	tut_margin.add_theme_constant_override("margin_bottom", 0)
+	page_vbox.add_child(tut_margin)
+
+	_tut_banner = PanelContainer.new()
+	_tut_banner.visible = false
+	_tut_banner.add_theme_stylebox_override("panel", _pill("#3A2B14", 24, "#FFD56B", 2, 22, 22, 12, 12))
+	tut_margin.add_child(_tut_banner)
+
+	_tut_label = Label.new()
+	_tut_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tut_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tut_label.add_theme_font_size_override("font_size", 24)
+	_tut_label.add_theme_color_override("font_color", Color("#FFE8A6"))
+	_tut_banner.add_child(_tut_label)
+
 	# 2. Clipped Interactive Skill-Tree Canvas (occupies the entire center of the page)
 	_canvas_ctrl = Control.new()
 	_canvas_ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -238,25 +261,38 @@ func reset_input_state() -> void:
 	_pinch_prev_dist = 0.0
 
 
+func _process(delta: float) -> void:
+	if visible:
+		_pulse_t += delta * 4.5
+		if _state != null and _state.tutorial_step == 2 and _canvas_ctrl != null:
+			_canvas_ctrl.queue_redraw()
+
+
 func open_tree() -> void:
 	reset_input_state()
 	visible = true
+	if _state.tutorial_step == 2 and not _state.is_maxed("svelte_1"):
+		_selected_id = "svelte_1"
+		_zoom = 0.94
+		_pan = Vector2(-50.0, 12.0)
+		refresh()
+		return
+
 	var pick := ""
 	for n in _state.nodes:
 		var nid := str(n["id"])
-		if _state.can_buy(nid):
+		if nid != "mano" and _state.can_buy(nid):
 			pick = nid
 			break
 	if pick.is_empty():
 		for n in _state.nodes:
 			var nid := str(n["id"])
-			if _state.is_unlocked(nid) and not _state.is_maxed(nid):
+			if nid != "mano" and _state.is_unlocked(nid) and not _state.is_maxed(nid):
 				pick = nid
 				break
 	if not pick.is_empty():
 		_selected_id = pick
-	# Center FONDO cleanly inside the dedicated middle map viewport!
-	_zoom = 0.95
+	_zoom = 0.92
 	_pan = Vector2(0.0, 20.0)
 	refresh()
 
@@ -265,6 +301,11 @@ func refresh() -> void:
 	if _state == null:
 		return
 	_coins_label.text = "%s €" % FondoGameState.format_int(int(_state.coins))
+	if _tut_banner != null:
+		var show_tut := (_state.tutorial_step == 2 and not _state.is_maxed("svelte_1"))
+		_tut_banner.visible = show_tut
+		if show_tut:
+			_tut_label.text = tr("TUT_TREE_BANNER")
 	_update_info_card()
 	if _canvas_ctrl:
 		_canvas_ctrl.queue_redraw()
@@ -426,28 +467,47 @@ func _draw_tree() -> void:
 			var tsz := _ui_font.get_string_size("FONDO", HORIZONTAL_ALIGNMENT_CENTER, -1, fsz)
 			_canvas_ctrl.draw_string(_ui_font, pos + Vector2(-tsz.x * 0.5, 34.0 * _zoom), "FONDO", HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, fg)
 		else:
-			_draw_vector_icon(pos + Vector2(0, -5.0 * _zoom), 24.0 * _zoom, str(n.get("icon", "")), fg)
+			_draw_vector_icon(pos + Vector2(0, -5.0 * _zoom), 23.0 * _zoom, str(n.get("icon", "")), fg)
 
-			var lv_txt := "Liv. %d/%d" % [cur_lv, max_lv]
-			var bsize := maxi(11, int(round(14.5 * _zoom)))
+			# Pulsing tutorial beacon on svelte_1 during Tutorial Step 3!
+			if _state.tutorial_step == 2 and nid == "svelte_1" and cur_lv == 0:
+				var pulse := 0.5 + 0.5 * sin(_pulse_t)
+				_canvas_ctrl.draw_arc(pos, h + (12.0 + 10.0 * pulse) * _zoom, 0.0, TAU, 36, Color("#FFE082", 0.85 - 0.35 * pulse), 4.2 * _zoom, true)
+
+			var tier := int(n.get("tier", 0))
+			var tier_rom: String = FondoGameState.ROMAN[tier] if (tier > 0 and tier < FondoGameState.ROMAN.size()) else ""
+			var strat_ok := _state.is_stratum_met(nid)
+			var lv_txt := ""
+			if cur_lv > 0:
+				lv_txt = ("%s ✓" % tier_rom) if not tier_rom.is_empty() else "✓"
+			elif not strat_ok:
+				lv_txt = "Str.%d" % _state.required_stratum(nid)
+			elif _state.cost_of(nid) == 0 and unl:
+				lv_txt = "GRATIS"
+			elif not tier_rom.is_empty():
+				lv_txt = "Liv. %s" % tier_rom
+			else:
+				lv_txt = "%s €" % FondoGameState.format_int(_state.cost_of(nid))
+
+			var bsize := maxi(11, int(round(14.0 * _zoom)))
 			var lsz := _ui_font.get_string_size(lv_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, bsize)
 			var bp := pos + Vector2(0, h + 1.0 * _zoom)
 			var lit := cur_lv > 0 or aff
 			var pill_st := StyleBoxFlat.new()
-			pill_st.bg_color = bcol if lit else Color("#251D17")
+			pill_st.bg_color = bcol if lit else (Color("#4A3114") if not strat_ok else Color("#251D17"))
 			pill_st.border_color = Color("#120D0A")
 			pill_st.set_border_width_all(maxi(1, int(round(1.5 * _zoom))))
 			pill_st.set_corner_radius_all(int(round(10.0 * _zoom)))
 			_canvas_ctrl.draw_style_box(pill_st, Rect2(bp - Vector2(lsz.x * 0.5 + 11.0 * _zoom, bsize * 0.68), Vector2(lsz.x + 22.0 * _zoom, bsize + 7.0 * _zoom)))
-			var lcol := Color("#1D1206") if lit else Color("#9C8E80")
+			var lcol := Color("#1D1206") if lit else (Color("#F5C372") if not strat_ok else Color("#9C8E80"))
 			_canvas_ctrl.draw_string(_ui_font, bp + Vector2(-lsz.x * 0.5, bsize * 0.30), lv_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, bsize, lcol)
 
-			if not unl:
+			if not unl or not strat_ok:
 				var lp := pos + Vector2(h - 4.0 * _zoom, -h + 4.0 * _zoom)
-				_canvas_ctrl.draw_circle(lp, 14.0 * _zoom, Color("#312720"))
-				_canvas_ctrl.draw_arc(lp, 14.0 * _zoom, 0.0, TAU, 16, Color("#57483C"), 1.6 * _zoom, true)
-				_canvas_ctrl.draw_rect(Rect2(lp + Vector2(-5.5 * _zoom, -1.5 * _zoom), Vector2(11.0 * _zoom, 8.5 * _zoom)), Color("#A59688"), true)
-				_canvas_ctrl.draw_arc(lp + Vector2(0, -2.5 * _zoom), 4.2 * _zoom, PI, TAU, 10, Color("#A59688"), 2.2 * _zoom, true)
+				_canvas_ctrl.draw_circle(lp, 13.5 * _zoom, Color("#312720"))
+				_canvas_ctrl.draw_arc(lp, 13.5 * _zoom, 0.0, TAU, 16, Color("#7A5A36" if not strat_ok else "#57483C"), 1.6 * _zoom, true)
+				_canvas_ctrl.draw_rect(Rect2(lp + Vector2(-5.2 * _zoom, -1.5 * _zoom), Vector2(10.4 * _zoom, 8.2 * _zoom)), Color("#E5B46A" if not strat_ok else "#A59688"), true)
+				_canvas_ctrl.draw_arc(lp + Vector2(0, -2.5 * _zoom), 4.0 * _zoom, PI, TAU, 10, Color("#E5B46A" if not strat_ok else "#A59688"), 2.1 * _zoom, true)
 
 
 func _draw_vector_icon(c: Vector2, r: float, icon: String, col: Color) -> void:
@@ -591,24 +651,24 @@ func _on_canvas_input(event: InputEvent) -> void:
 			var dist := maxf(10.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
 			var mid := ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
 			if _pinch_prev_dist > 1.0:
-				_zoom = clampf(_zoom * (dist / _pinch_prev_dist), 0.45, 1.45)
-			_pan = (_pan + (mid - _pinch_prev_mid)).clamp(Vector2(-860, -1100), Vector2(860, 1100))
+				_zoom = clampf(_zoom * (dist / _pinch_prev_dist), 0.42, 1.45)
+			_pan = (_pan + (mid - _pinch_prev_mid)).clamp(Vector2(-1150, -1350), Vector2(1150, 1350))
 			_pinch_prev_dist = dist
 			_pinch_prev_mid = mid
 			_canvas_ctrl.queue_redraw()
 		elif _touches.size() == 1:
 			if event.position.distance_to(_drag_start_pos) > TAP_SLOP_PX:
 				_drag_moved = true
-			_pan = (_pan + (event.position - _last_drag_pos)).clamp(Vector2(-860, -1100), Vector2(860, 1100))
+			_pan = (_pan + (event.position - _last_drag_pos)).clamp(Vector2(-1150, -1350), Vector2(1150, 1350))
 			_last_drag_pos = event.position
 			_canvas_ctrl.queue_redraw()
 		_canvas_ctrl.accept_event()
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
-			_zoom = clampf(_zoom * 1.12, 0.45, 1.45)
+			_zoom = clampf(_zoom * 1.12, 0.42, 1.45)
 			_canvas_ctrl.queue_redraw()
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
-			_zoom = clampf(_zoom * 0.88, 0.45, 1.45)
+			_zoom = clampf(_zoom * 0.88, 0.42, 1.45)
 			_canvas_ctrl.queue_redraw()
 
 
@@ -634,8 +694,13 @@ func _update_info_card() -> void:
 	var n: Dictionary = _state.nodes_by_id[_selected_id]
 	var cur := _state.lv(_selected_id)
 	var mx := int(n["max_level"])
-	_info_name.text = tr(str(n["name_key"]))
-	_info_lv.text = tr("TREE_LV") % [cur, mx]
+	_info_name.text = _state.node_display_name(_selected_id)
+	if cur >= mx:
+		_info_lv.text = tr("TREE_UNLOCKED")
+	elif not _state.is_stratum_met(_selected_id):
+		_info_lv.text = "Strato %d" % _state.required_stratum(_selected_id)
+	else:
+		_info_lv.text = tr("TREE_AVAILABLE") if _state.is_unlocked(_selected_id) else "Bloccato"
 	_info_desc.text = tr(str(n["desc_key"]))
 
 	if cur < mx:
@@ -646,31 +711,46 @@ func _update_info_card() -> void:
 		_info_diff.get_parent().visible = false
 
 	if _state.is_maxed(_selected_id):
-		_buy_btn.text = tr("TREE_MAXED")
+		_buy_btn.text = tr("TREE_UNLOCKED")
 		_buy_btn.disabled = true
-		_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 48))
-		_buy_btn.add_theme_color_override("font_disabled_color", Color("#8F8275"))
+		_buy_btn.add_theme_stylebox_override("disabled", _pill("#2A3528", 48, "#6BB87B", 1))
+		_buy_btn.add_theme_color_override("font_disabled_color", Color("#A9E8B5"))
 	elif not _state.is_unlocked(_selected_id):
-		var pname := tr(str(_state.nodes_by_id[str(n["parent"])]["name_key"]))
+		var pname := _state.node_display_name(str(n["parent"]))
 		_buy_btn.text = tr("TREE_LOCKED") % pname
 		_buy_btn.disabled = true
 		_buy_btn.add_theme_stylebox_override("disabled", _pill("#261F1A", 48))
-		_buy_btn.add_theme_color_override("font_disabled_color", Color("#7C7064"))
+		_buy_btn.add_theme_color_override("font_disabled_color", Color("#8A7D70"))
+	elif not _state.is_stratum_met(_selected_id):
+		var req_s := _state.required_stratum(_selected_id)
+		var s_name := tr("STRATUM_%d" % clampi(req_s - 1, 0, 4))
+		_buy_btn.text = tr("TREE_REQ_STRATUM") % [req_s, s_name]
+		_buy_btn.disabled = true
+		_buy_btn.add_theme_stylebox_override("disabled", _pill("#3B2915", 48, "#A67638", 1))
+		_buy_btn.add_theme_color_override("font_disabled_color", Color("#F5C77E"))
 	else:
 		var cost := _state.cost_of(_selected_id)
-		_buy_btn.text = tr("TREE_BUY") % FondoGameState.format_int(cost)
+		_buy_btn.text = tr("TREE_FREE") if cost == 0 else (tr("TREE_BUY") % FondoGameState.format_int(cost))
 		var can := _state.can_buy(_selected_id)
 		_buy_btn.disabled = not can
 		if can:
-			_buy_btn.add_theme_stylebox_override("normal", _pill("#F6B452", 48, "#FFE5A8", 2))
-			_buy_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 48, "#F5BE69", 2))
-			_buy_btn.add_theme_color_override("font_color", Color("#261505"))
+			var bg_hex := "#5EEAD4" if cost == 0 else "#F6B452"
+			var brd_hex := "#C5FFF6" if cost == 0 else "#FFE5A8"
+			_buy_btn.add_theme_stylebox_override("normal", _pill(bg_hex, 48, brd_hex, 2))
+			_buy_btn.add_theme_stylebox_override("pressed", _pill("#3BC2AE" if cost == 0 else "#DC9638", 48, brd_hex, 2))
+			_buy_btn.add_theme_color_override("font_color", Color("#102622") if cost == 0 else Color("#261505"))
 		else:
 			_buy_btn.add_theme_stylebox_override("disabled", _pill("#322923", 48))
 			_buy_btn.add_theme_color_override("font_disabled_color", Color("#988B7D"))
 
 
 func _on_buy_pressed() -> void:
-	if _state.buy(_selected_id):
-		purchased.emit(_selected_id)
+	var bought_id := _selected_id
+	if _state.buy(bought_id):
+		purchased.emit(bought_id)
+		# Automatically focus the newly unlocked child branch so the player sees the tree grow!
+		for n in _state.nodes:
+			if str(n.get("parent", "")) == bought_id and not _state.is_maxed(str(n["id"])):
+				_selected_id = str(n["id"])
+				break
 		refresh()

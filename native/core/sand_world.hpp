@@ -68,6 +68,12 @@ public:
 	void set_pyramid_solid(bool enabled, float apex_x, float apex_y, float base_half_w, float base_y);
 	// Counts live grains still covering the exterior slopes and apex of the pyramid.
 	int count_grains_covering_pyramid() const;
+	// Configures solid disc obstacles (buried relics & wedged jar). Optional carving removes sleeping grains inside discs.
+	void set_obstacles(const float *xyr, int count, bool carve_sleeping);
+	// Wakes sleeping grains around (x, y) within radius (e.g. when pulling out a relic or lifting the wedged jar).
+	void wake_at(float x, float y, float radius) { wake_around(x, y, radius); }
+	// Returns the topmost live grain Y inside [x - half_w, x + half_w], or height_ if empty.
+	float get_column_surface_y(float x, float half_w) const;
 	int64_t remaining_count() const { return remaining_; }
 
 	void set_pusher(bool active, float x, float y, float radius);
@@ -120,10 +126,17 @@ private:
 	void solve_contacts(int32_t i, float h2inv_unused);
 	void solve_bounds(int32_t i);
 	void solve_pyramid(int32_t i);
+	void solve_obstacles(int32_t i);
 	void solve_pusher(int32_t i);
 	void apply_friction(int32_t i, int32_t j, float nx, float ny, float pen, float si, float sj);
 	void update_sleep();
 	uint32_t rnd();
+
+	struct ObstacleDisc {
+		float x = 0.0f;
+		float y = 0.0f;
+		float r = 0.0f;
+	};
 
 	SandParams p_;
 	SandStats stats_;
@@ -148,6 +161,7 @@ private:
 	std::vector<int32_t> awake_;
 	std::vector<int32_t> wake_queue_;
 	std::vector<size_t> touched2_;
+	std::vector<ObstacleDisc> obstacles_;
 
 	int64_t held_ = -1;
 	bool pusher_on_ = false;

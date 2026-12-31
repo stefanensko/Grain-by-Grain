@@ -16,12 +16,12 @@
     { "id": "deep_basalt", "name_key": "STRATUM_4", "max_depth": 1.01, "hardness": 3.8, "value_mult": 2.3,  "color": "#6D4933" }
   ],
   "tools": [
-    { "id": "dito",       "name_key": "TOOL_FINGER",      "cap": 1,    "rate": 1.8,   "scoop_radius": 9.0,  "push_radius": 7.0 },
-    { "id": "cucchiaino", "name_key": "TOOL_SPOON",       "cap": 12,   "rate": 7.5,   "scoop_radius": 16.0, "push_radius": 13.0 },
-    { "id": "paletta",    "name_key": "TOOL_TROWEL",      "cap": 60,   "rate": 24.0,  "scoop_radius": 24.0, "push_radius": 19.0 },
-    { "id": "pala",       "name_key": "TOOL_SHOVEL",      "cap": 280,  "rate": 68.0,  "scoop_radius": 34.0, "push_radius": 27.0 },
-    { "id": "secchio",    "name_key": "TOOL_BUCKET",      "cap": 1200, "rate": 170.0, "scoop_radius": 46.0, "push_radius": 36.0 },
-    { "id": "carriola",   "name_key": "TOOL_WHEELBARROW", "cap": 5000, "rate": 420.0, "scoop_radius": 60.0, "push_radius": 46.0 }
+    { "id": "dito",       "name_key": "TOOL_FINGER",      "cap": 1,    "rate": 2.2,   "scoop_radius": 10.0, "push_radius": 7.0 },
+    { "id": "cucchiaino", "name_key": "TOOL_SPOON",       "cap": 12,   "rate": 8.5,   "scoop_radius": 16.0, "push_radius": 13.0 },
+    { "id": "paletta",    "name_key": "TOOL_TROWEL",      "cap": 60,   "rate": 26.0,  "scoop_radius": 24.0, "push_radius": 19.0 },
+    { "id": "pala",       "name_key": "TOOL_SHOVEL",      "cap": 280,  "rate": 72.0,  "scoop_radius": 34.0, "push_radius": 27.0 },
+    { "id": "secchio",    "name_key": "TOOL_BUCKET",      "cap": 1200, "rate": 180.0, "scoop_radius": 46.0, "push_radius": 36.0 },
+    { "id": "carriola",   "name_key": "TOOL_WHEELBARROW", "cap": 5000, "rate": 440.0, "scoop_radius": 60.0, "push_radius": 46.0 }
   ],
   "branches": {
     "tool":  { "color": "#F5B85C", "name_key": "BRANCH_TOOL" },
@@ -31,56 +31,101 @@
     "arch":  { "color": "#5EEAD4", "name_key": "BRANCH_ARCH" }
   },
   "machine_rates": {
-    "mole_base": 4.5,
-    "pulley_base": 10.0,
-    "conveyor_per_lv": 24.0,
-    "pump_per_lv": 65.0,
-    "excavator_per_lv": 165.0
+    "mole_base": 6.5,
+    "pulley_base": 14.0,
+    "conveyor_per_lv": 65.0,
+    "pump_per_lv": 180.0,
+    "excavator_per_lv": 520.0
   },
   "relic_fragments": [
-    { "id": "frag_1", "sector": 0, "depth_min": 0.08, "depth_max": 0.35, "size": 18.0, "name_key": "R1_NAME", "lore_key": "R1_LORE", "power_key": "R1_POWER", "stat": "radius_pct",        "bonus": 0.05 },
-    { "id": "frag_2", "sector": 0, "depth_min": 0.55, "depth_max": 0.88, "size": 22.0, "name_key": "R2_NAME", "lore_key": "R2_LORE", "power_key": "R2_POWER", "stat": "hardness_red",      "bonus": 0.08 },
-    { "id": "frag_3", "sector": 1, "depth_min": 0.15, "depth_max": 0.48, "size": 24.0, "name_key": "R3_NAME", "lore_key": "R3_LORE", "power_key": "R3_POWER", "stat": "value_pct",         "bonus": 0.06 },
-    { "id": "frag_4", "sector": 1, "depth_min": 0.58, "depth_max": 0.90, "size": 26.0, "name_key": "R4_NAME", "lore_key": "R4_LORE", "power_key": "R4_POWER", "stat": "helper_pct",        "bonus": 0.08 },
-    { "id": "frag_5", "sector": 2, "depth_min": 0.20, "depth_max": 0.65, "size": 28.0, "name_key": "R5_NAME", "lore_key": "R5_LORE", "power_key": "R5_POWER", "stat": "pulley_pct",        "bonus": 0.10 },
-    { "id": "frag_6", "sector": 3, "depth_min": 0.18, "depth_max": 0.52, "size": 30.0, "name_key": "R6_NAME", "lore_key": "R6_LORE", "power_key": "R6_POWER", "stat": "gold_flat",         "bonus": 0.03 },
-    { "id": "frag_7", "sector": 3, "depth_min": 0.60, "depth_max": 0.92, "size": 32.0, "name_key": "R7_NAME", "lore_key": "R7_LORE", "power_key": "R7_POWER", "stat": "deep_hardness_red", "bonus": 0.12 },
-    { "id": "frag_8", "sector": 4, "depth_min": 0.35, "depth_max": 0.85, "size": 36.0, "name_key": "R8_NAME", "lore_key": "R8_LORE", "power_key": "R8_POWER", "stat": "smelt_pct",         "bonus": 0.12 }
+    { "id": "frag_1", "sector": 0, "depth_min": 0.020, "depth_max": 0.034, "size": 22.0, "name_key": "R1_NAME", "lore_key": "R1_LORE", "power_key": "R1_POWER", "stat": "radius_pct",        "bonus": 0.05 },
+    { "id": "frag_2", "sector": 0, "depth_min": 0.180, "depth_max": 0.250, "size": 25.0, "name_key": "R2_NAME", "lore_key": "R2_LORE", "power_key": "R2_POWER", "stat": "hardness_red",      "bonus": 0.08 },
+    { "id": "frag_3", "sector": 1, "depth_min": 0.045, "depth_max": 0.110, "size": 26.0, "name_key": "R3_NAME", "lore_key": "R3_LORE", "power_key": "R3_POWER", "stat": "value_pct",         "bonus": 0.06 },
+    { "id": "frag_4", "sector": 1, "depth_min": 0.380, "depth_max": 0.500, "size": 28.0, "name_key": "R4_NAME", "lore_key": "R4_LORE", "power_key": "R4_POWER", "stat": "helper_pct",        "bonus": 0.08 },
+    { "id": "frag_5", "sector": 2, "depth_min": 0.060, "depth_max": 0.180, "size": 30.0, "name_key": "R5_NAME", "lore_key": "R5_LORE", "power_key": "R5_POWER", "stat": "pulley_pct",        "bonus": 0.10 },
+    { "id": "frag_6", "sector": 3, "depth_min": 0.060, "depth_max": 0.180, "size": 32.0, "name_key": "R6_NAME", "lore_key": "R6_LORE", "power_key": "R6_POWER", "stat": "gold_flat",         "bonus": 0.03 },
+    { "id": "frag_7", "sector": 3, "depth_min": 0.450, "depth_max": 0.620, "size": 34.0, "name_key": "R7_NAME", "lore_key": "R7_LORE", "power_key": "R7_POWER", "stat": "deep_hardness_red", "bonus": 0.12 },
+    { "id": "frag_8", "sector": 4, "depth_min": 0.080, "depth_max": 0.280, "size": 36.0, "name_key": "R8_NAME", "lore_key": "R8_LORE", "power_key": "R8_POWER", "stat": "smelt_pct",         "bonus": 0.12 }
   ],
   "nodes": [
-    { "id": "mano",       "name_key": "N_MANO_NAME",       "desc_key": "N_MANO_DESC",       "icon": "hand",        "branch": "tool",  "x":  0.00, "y":  0.00, "parent": "",          "max_level": 1, "base_cost": 0,       "cost_mul": 1.0 },
-    { "id": "grani",      "name_key": "N_GRANI_NAME",      "desc_key": "N_GRANI_DESC",      "icon": "hand",        "branch": "tool",  "x":  0.00, "y": -1.05, "parent": "mano",      "max_level": 4, "base_cost": 8,       "cost_mul": 2.3 },
-    { "id": "giara",      "name_key": "N_GIARA_NAME",      "desc_key": "N_GIARA_DESC",      "icon": "jar",         "branch": "tool",  "x": -1.15, "y": -1.75, "parent": "grani",     "max_level": 4, "base_cost": 25,      "cost_mul": 3.4 },
-    { "id": "manico",     "name_key": "N_MANICO_NAME",     "desc_key": "N_MANICO_DESC",     "icon": "grip",        "branch": "tool",  "x":  1.15, "y": -1.75, "parent": "grani",     "max_level": 5, "base_cost": 6500,    "cost_mul": 2.4 },
-    { "id": "t1",         "name_key": "N_T1_NAME",         "desc_key": "N_T1_DESC",         "icon": "spoon",       "branch": "tool",  "x":  0.00, "y": -2.10, "parent": "grani",     "max_level": 1, "base_cost": 140,     "cost_mul": 1.0 },
-    { "id": "t2",         "name_key": "N_T2_NAME",         "desc_key": "N_T2_DESC",         "icon": "trowel",      "branch": "tool",  "x":  0.00, "y": -3.15, "parent": "t1",        "max_level": 1, "base_cost": 3200,    "cost_mul": 1.0 },
-    { "id": "t3",         "name_key": "N_T3_NAME",         "desc_key": "N_T3_DESC",         "icon": "shovel",      "branch": "tool",  "x":  1.05, "y": -3.85, "parent": "t2",        "max_level": 1, "base_cost": 36000,   "cost_mul": 1.0 },
-    { "id": "t4",         "name_key": "N_T4_NAME",         "desc_key": "N_T4_DESC",         "icon": "bucket",      "branch": "tool",  "x": -1.05, "y": -3.85, "parent": "t3",        "max_level": 1, "base_cost": 280000,  "cost_mul": 1.0 },
-    { "id": "t5",         "name_key": "N_T5_NAME",         "desc_key": "N_T5_DESC",         "icon": "wheelbarrow", "branch": "tool",  "x":  0.00, "y": -4.75, "parent": "t4",        "max_level": 1, "base_cost": 1600000, "cost_mul": 1.0 },
+    { "id": "mano",         "group": "mano",          "tier": 0, "name_key": "N_MANO_NAME",       "desc_key": "N_MANO_DESC",       "icon": "hand",        "branch": "tool",  "x":  0.00, "y":  0.00, "parent": "",            "max_level": 1, "base_cost": 0,       "cost_mul": 1.0 },
 
-    { "id": "svelte",     "name_key": "N_SVELTE_NAME",     "desc_key": "N_SVELTE_DESC",     "icon": "bolt",        "branch": "fast",  "x":  1.20, "y":  0.00, "parent": "mano",      "max_level": 8, "base_cost": 22,      "cost_mul": 2.5 },
-    { "id": "auto",       "name_key": "N_AUTO_NAME",       "desc_key": "N_AUTO_DESC",       "icon": "sling",       "branch": "fast",  "x":  2.35, "y":  0.65, "parent": "svelte",    "max_level": 1, "base_cost": 1800,    "cost_mul": 1.0 },
-    { "id": "fionda",     "name_key": "N_FIONDA_NAME",     "desc_key": "N_FIONDA_DESC",     "icon": "throw",       "branch": "fast",  "x":  2.35, "y": -0.65, "parent": "auto",      "max_level": 4, "base_cost": 5500,    "cost_mul": 2.7 },
-    { "id": "serie",      "name_key": "N_SERIE_NAME",      "desc_key": "N_SERIE_DESC",      "icon": "series",      "branch": "fast",  "x":  3.45, "y":  0.65, "parent": "auto",      "max_level": 4, "base_cost": 12000,   "cost_mul": 2.9 },
+    { "id": "grani_1",      "group": "grani",         "tier": 1, "name_key": "N_GRANI_NAME",      "desc_key": "N_GRANI_DESC",      "icon": "hand",        "branch": "tool",  "x":  0.00, "y": -1.08, "parent": "mano",        "max_level": 1, "base_cost": 8,       "cost_mul": 1.0 },
+    { "id": "grani_2",      "group": "grani",         "tier": 2, "name_key": "N_GRANI_NAME",      "desc_key": "N_GRANI_DESC",      "icon": "hand",        "branch": "tool",  "x": -0.68, "y": -2.02, "parent": "grani_1",     "max_level": 1, "base_cost": 22,      "cost_mul": 1.0 },
+    { "id": "grani_3",      "group": "grani",         "tier": 3, "name_key": "N_GRANI_NAME",      "desc_key": "N_GRANI_DESC",      "icon": "hand",        "branch": "tool",  "x": -0.68, "y": -3.02, "parent": "grani_2",     "max_level": 1, "base_cost": 60,      "cost_mul": 1.0 },
 
-    { "id": "setaccio",   "name_key": "N_SETACCIO_NAME",   "desc_key": "N_SETACCIO_DESC",   "icon": "sieve",       "branch": "value", "x": -1.20, "y":  0.55, "parent": "mano",      "max_level": 8, "base_cost": 75,      "cost_mul": 2.6 },
-    { "id": "oro",        "name_key": "N_ORO_NAME",        "desc_key": "N_ORO_DESC",        "icon": "gold",        "branch": "value", "x": -2.35, "y": -0.05, "parent": "setaccio",  "max_level": 4, "base_cost": 2800,    "cost_mul": 3.0 },
-    { "id": "pepita",     "name_key": "N_PEPITA_NAME",     "desc_key": "N_PEPITA_DESC",     "icon": "star",        "branch": "value", "x": -2.35, "y":  1.15, "parent": "oro",       "max_level": 4, "base_cost": 15000,   "cost_mul": 3.0 },
+    { "id": "giara_1",      "group": "giara",         "tier": 1, "name_key": "N_GIARA_NAME",      "desc_key": "N_GIARA_DESC",      "icon": "jar",         "branch": "tool",  "x": -1.78, "y": -2.02, "parent": "grani_1",     "max_level": 1, "base_cost": 180,     "cost_mul": 1.0, "req_stratum": 2 },
+    { "id": "giara_2",      "group": "giara",         "tier": 2, "name_key": "N_GIARA_NAME",      "desc_key": "N_GIARA_DESC",      "icon": "jar",         "branch": "tool",  "x": -2.84, "y": -2.02, "parent": "giara_1",     "max_level": 1, "base_cost": 1400,    "cost_mul": 1.0, "req_stratum": 2 },
+    { "id": "giara_3",      "group": "giara",         "tier": 3, "name_key": "N_GIARA_NAME",      "desc_key": "N_GIARA_DESC",      "icon": "jar",         "branch": "tool",  "x": -2.84, "y": -3.04, "parent": "giara_2",     "max_level": 1, "base_cost": 11000,   "cost_mul": 1.0, "req_stratum": 2 },
+    { "id": "giara_4",      "group": "giara",         "tier": 4, "name_key": "N_GIARA_NAME",      "desc_key": "N_GIARA_DESC",      "icon": "jar",         "branch": "tool",  "x": -1.78, "y": -3.55, "parent": "giara_3",     "max_level": 1, "base_cost": 85000,   "cost_mul": 1.0, "req_stratum": 2 },
 
-    { "id": "formica",       "name_key": "N_FORMICA_NAME",       "desc_key": "N_FORMICA_DESC",       "icon": "ant",       "branch": "auto", "x":  0.00, "y": 1.15, "parent": "mano",      "max_level": 8, "base_cost": 38,      "cost_mul": 1.95 },
-    { "id": "zampe",         "name_key": "N_ZAMPE_NAME",         "desc_key": "N_ZAMPE_DESC",         "icon": "legs",      "branch": "auto", "x": -1.15, "y": 1.85, "parent": "formica",   "max_level": 4, "base_cost": 380,     "cost_mul": 2.5 },
-    { "id": "zaino",         "name_key": "N_ZAINO_NAME",         "desc_key": "N_ZAINO_DESC",         "icon": "pack",      "branch": "auto", "x":  1.15, "y": 1.85, "parent": "formica",   "max_level": 4, "base_cost": 780,     "cost_mul": 2.6 },
-    { "id": "talpa",         "name_key": "N_TALPA_NAME",         "desc_key": "N_TALPA_DESC",         "icon": "mole",      "branch": "auto", "x":  0.00, "y": 2.30, "parent": "formica",   "max_level": 5, "base_cost": 4800,    "cost_mul": 2.4 },
-    { "id": "artigli",       "name_key": "N_ARTIGLI_NAME",       "desc_key": "N_ARTIGLI_DESC",       "icon": "claw",      "branch": "auto", "x":  1.20, "y": 2.95, "parent": "talpa",     "max_level": 4, "base_cost": 14000,   "cost_mul": 2.6 },
-    { "id": "carrucola",     "name_key": "N_CARRUCOLA_NAME",     "desc_key": "N_CARRUCOLA_DESC",     "icon": "pulley",    "branch": "auto", "x": -1.25, "y": 2.95, "parent": "talpa",     "max_level": 2, "base_cost": 9500,    "cost_mul": 4.2 },
-    { "id": "carrucola_vel", "name_key": "N_CARR_VEL_NAME",      "desc_key": "N_CARR_VEL_DESC",      "icon": "bolt",      "branch": "auto", "x": -2.35, "y": 2.55, "parent": "carrucola", "max_level": 4, "base_cost": 22000,   "cost_mul": 2.6 },
-    { "id": "carrucola_sec", "name_key": "N_CARR_SEC_NAME",      "desc_key": "N_CARR_SEC_DESC",      "icon": "bucket",    "branch": "auto", "x": -2.25, "y": 3.65, "parent": "carrucola", "max_level": 4, "base_cost": 28000,   "cost_mul": 2.7 },
-    { "id": "nastro",        "name_key": "N_NASTRO_NAME",        "desc_key": "N_NASTRO_DESC",        "icon": "conveyor",  "branch": "auto", "x":  0.00, "y": 3.45, "parent": "talpa",     "max_level": 5, "base_cost": 55000,   "cost_mul": 2.4 },
-    { "id": "pompa",         "name_key": "N_POMPA_NAME",         "desc_key": "N_POMPA_DESC",         "icon": "pump",      "branch": "auto", "x":  0.00, "y": 4.50, "parent": "nastro",    "max_level": 5, "base_cost": 360000,  "cost_mul": 2.5 },
-    { "id": "escavatore",    "name_key": "N_ESCAVATORE_NAME",    "desc_key": "N_ESCAVATORE_DESC",    "icon": "excavator", "branch": "auto", "x":  0.00, "y": 5.55, "parent": "pompa",     "max_level": 4, "base_cost": 1900000, "cost_mul": 2.5 },
+    { "id": "t1",           "group": "t1",            "tier": 0, "name_key": "N_T1_NAME",         "desc_key": "N_T1_DESC",         "icon": "spoon",       "branch": "tool",  "x":  0.48, "y": -2.05, "parent": "grani_1",     "max_level": 1, "base_cost": 140,     "cost_mul": 1.0 },
+    { "id": "manico_1",     "group": "manico",        "tier": 1, "name_key": "N_MANICO_NAME",     "desc_key": "N_MANICO_DESC",     "icon": "grip",        "branch": "tool",  "x":  1.56, "y": -2.05, "parent": "t1",          "max_level": 1, "base_cost": 1200,    "cost_mul": 1.0 },
+    { "id": "manico_2",     "group": "manico",        "tier": 2, "name_key": "N_MANICO_NAME",     "desc_key": "N_MANICO_DESC",     "icon": "grip",        "branch": "tool",  "x":  2.62, "y": -2.05, "parent": "manico_1",    "max_level": 1, "base_cost": 5400,    "cost_mul": 1.0 },
+    { "id": "manico_3",     "group": "manico",        "tier": 3, "name_key": "N_MANICO_NAME",     "desc_key": "N_MANICO_DESC",     "icon": "grip",        "branch": "tool",  "x":  2.62, "y": -3.05, "parent": "manico_2",    "max_level": 1, "base_cost": 24000,   "cost_mul": 1.0 },
+    { "id": "t2",           "group": "t2",            "tier": 0, "name_key": "N_T2_NAME",         "desc_key": "N_T2_DESC",         "icon": "trowel",      "branch": "tool",  "x":  0.48, "y": -3.10, "parent": "t1",          "max_level": 1, "base_cost": 3200,    "cost_mul": 1.0 },
+    { "id": "t3",           "group": "t3",            "tier": 0, "name_key": "N_T3_NAME",         "desc_key": "N_T3_DESC",         "icon": "shovel",      "branch": "tool",  "x":  0.48, "y": -4.15, "parent": "t2",          "max_level": 1, "base_cost": 36000,   "cost_mul": 1.0 },
+    { "id": "t4",           "group": "t4",            "tier": 0, "name_key": "N_T4_NAME",         "desc_key": "N_T4_DESC",         "icon": "bucket",      "branch": "tool",  "x": -0.68, "y": -4.55, "parent": "t3",          "max_level": 1, "base_cost": 280000,  "cost_mul": 1.0 },
+    { "id": "t5",           "group": "t5",            "tier": 0, "name_key": "N_T5_NAME",         "desc_key": "N_T5_DESC",         "icon": "wheelbarrow", "branch": "tool",  "x":  0.48, "y": -5.25, "parent": "t4",          "max_level": 1, "base_cost": 1600000, "cost_mul": 1.0 },
 
-    { "id": "pennello",   "name_key": "N_PENNELLO_NAME",   "desc_key": "N_PENNELLO_DESC",   "icon": "brush",  "branch": "arch", "x": -1.20, "y": -0.75, "parent": "mano",       "max_level": 4, "base_cost": 480,   "cost_mul": 2.5 },
-    { "id": "rilevatore", "name_key": "N_RILEVATORE_NAME", "desc_key": "N_RILEVATORE_DESC", "icon": "radar",  "branch": "arch", "x": -2.35, "y": -1.45, "parent": "pennello",   "max_level": 3, "base_cost": 4200,  "cost_mul": 2.7 },
-    { "id": "fortuna",    "name_key": "N_FORTUNA_NAME",    "desc_key": "N_FORTUNA_DESC",    "icon": "clover", "branch": "arch", "x": -2.35, "y": -2.55, "parent": "rilevatore", "max_level": 4, "base_cost": 18000, "cost_mul": 2.8 }
+    { "id": "svelte_1",     "group": "svelte",        "tier": 1, "name_key": "N_SVELTE_NAME",     "desc_key": "N_SVELTE_DESC",     "icon": "bolt",        "branch": "fast",  "x":  1.15, "y":  0.00, "parent": "mano",        "max_level": 1, "base_cost": 0,       "cost_mul": 1.0 },
+    { "id": "svelte_2",     "group": "svelte",        "tier": 2, "name_key": "N_SVELTE_NAME",     "desc_key": "N_SVELTE_DESC",     "icon": "bolt",        "branch": "fast",  "x":  2.22, "y":  0.00, "parent": "svelte_1",    "max_level": 1, "base_cost": 40,      "cost_mul": 1.0 },
+    { "id": "svelte_3",     "group": "svelte",        "tier": 3, "name_key": "N_SVELTE_NAME",     "desc_key": "N_SVELTE_DESC",     "icon": "bolt",        "branch": "fast",  "x":  3.28, "y":  0.00, "parent": "svelte_2",    "max_level": 1, "base_cost": 240,     "cost_mul": 1.0 },
+    { "id": "svelte_4",     "group": "svelte",        "tier": 4, "name_key": "N_SVELTE_NAME",     "desc_key": "N_SVELTE_DESC",     "icon": "bolt",        "branch": "fast",  "x":  4.34, "y":  0.00, "parent": "svelte_3",    "max_level": 1, "base_cost": 1800,    "cost_mul": 1.0 },
+    { "id": "svelte_5",     "group": "svelte",        "tier": 5, "name_key": "N_SVELTE_NAME",     "desc_key": "N_SVELTE_DESC",     "icon": "bolt",        "branch": "fast",  "x":  5.40, "y":  0.00, "parent": "svelte_4",    "max_level": 1, "base_cost": 14000,   "cost_mul": 1.0 },
+
+    { "id": "risalita_1",   "group": "risalita",      "tier": 1, "name_key": "N_RISALITA_NAME",   "desc_key": "N_RISALITA_DESC",   "icon": "throw",       "branch": "fast",  "x":  2.22, "y": -1.02, "parent": "svelte_1",    "max_level": 1, "base_cost": 120,     "cost_mul": 1.0 },
+    { "id": "risalita_2",   "group": "risalita",      "tier": 2, "name_key": "N_RISALITA_NAME",   "desc_key": "N_RISALITA_DESC",   "icon": "throw",       "branch": "fast",  "x":  3.28, "y": -1.02, "parent": "risalita_1",  "max_level": 1, "base_cost": 1100,    "cost_mul": 1.0 },
+    { "id": "risalita_3",   "group": "risalita",      "tier": 3, "name_key": "N_RISALITA_NAME",   "desc_key": "N_RISALITA_DESC",   "icon": "throw",       "branch": "fast",  "x":  4.34, "y": -1.02, "parent": "risalita_2",  "max_level": 1, "base_cost": 9500,    "cost_mul": 1.0 },
+
+    { "id": "serie_1",      "group": "serie",         "tier": 1, "name_key": "N_SERIE_NAME",      "desc_key": "N_SERIE_DESC",      "icon": "series",      "branch": "fast",  "x":  2.22, "y":  1.02, "parent": "svelte_2",    "max_level": 1, "base_cost": 850,     "cost_mul": 1.0 },
+    { "id": "serie_2",      "group": "serie",         "tier": 2, "name_key": "N_SERIE_NAME",      "desc_key": "N_SERIE_DESC",      "icon": "series",      "branch": "fast",  "x":  3.28, "y":  1.02, "parent": "serie_1",     "max_level": 1, "base_cost": 6500,    "cost_mul": 1.0 },
+    { "id": "serie_3",      "group": "serie",         "tier": 3, "name_key": "N_SERIE_NAME",      "desc_key": "N_SERIE_DESC",      "icon": "series",      "branch": "fast",  "x":  4.34, "y":  1.02, "parent": "serie_2",     "max_level": 1, "base_cost": 42000,   "cost_mul": 1.0 },
+
+    { "id": "setaccio_1",   "group": "setaccio",      "tier": 1, "name_key": "N_SETACCIO_NAME",   "desc_key": "N_SETACCIO_DESC",   "icon": "sieve",       "branch": "value", "x": -1.15, "y":  0.55, "parent": "mano",        "max_level": 1, "base_cost": 55,      "cost_mul": 1.0 },
+    { "id": "setaccio_2",   "group": "setaccio",      "tier": 2, "name_key": "N_SETACCIO_NAME",   "desc_key": "N_SETACCIO_DESC",   "icon": "sieve",       "branch": "value", "x": -2.22, "y":  0.55, "parent": "setaccio_1",  "max_level": 1, "base_cost": 320,     "cost_mul": 1.0 },
+    { "id": "setaccio_3",   "group": "setaccio",      "tier": 3, "name_key": "N_SETACCIO_NAME",   "desc_key": "N_SETACCIO_DESC",   "icon": "sieve",       "branch": "value", "x": -3.28, "y":  0.55, "parent": "setaccio_2",  "max_level": 1, "base_cost": 2200,    "cost_mul": 1.0 },
+    { "id": "setaccio_4",   "group": "setaccio",      "tier": 4, "name_key": "N_SETACCIO_NAME",   "desc_key": "N_SETACCIO_DESC",   "icon": "sieve",       "branch": "value", "x": -4.34, "y":  0.55, "parent": "setaccio_3",  "max_level": 1, "base_cost": 16000,   "cost_mul": 1.0 },
+    { "id": "setaccio_5",   "group": "setaccio",      "tier": 5, "name_key": "N_SETACCIO_NAME",   "desc_key": "N_SETACCIO_DESC",   "icon": "sieve",       "branch": "value", "x": -5.40, "y":  0.55, "parent": "setaccio_4",  "max_level": 1, "base_cost": 110000,  "cost_mul": 1.0 },
+
+    { "id": "oro_1",        "group": "oro",           "tier": 1, "name_key": "N_ORO_NAME",        "desc_key": "N_ORO_DESC",        "icon": "gold",        "branch": "value", "x": -2.22, "y":  1.58, "parent": "setaccio_1",  "max_level": 1, "base_cost": 1500,    "cost_mul": 1.0 },
+    { "id": "oro_2",        "group": "oro",           "tier": 2, "name_key": "N_ORO_NAME",        "desc_key": "N_ORO_DESC",        "icon": "gold",        "branch": "value", "x": -3.28, "y":  1.58, "parent": "oro_1",       "max_level": 1, "base_cost": 9000,    "cost_mul": 1.0 },
+    { "id": "oro_3",        "group": "oro",           "tier": 3, "name_key": "N_ORO_NAME",        "desc_key": "N_ORO_DESC",        "icon": "gold",        "branch": "value", "x": -4.34, "y":  1.58, "parent": "oro_2",       "max_level": 1, "base_cost": 52000,   "cost_mul": 1.0 },
+
+    { "id": "pepita_1",     "group": "pepita",        "tier": 1, "name_key": "N_PEPITA_NAME",     "desc_key": "N_PEPITA_DESC",     "icon": "star",        "branch": "value", "x": -3.28, "y":  2.60, "parent": "oro_1",       "max_level": 1, "base_cost": 18000,   "cost_mul": 1.0 },
+    { "id": "pepita_2",     "group": "pepita",        "tier": 2, "name_key": "N_PEPITA_NAME",     "desc_key": "N_PEPITA_DESC",     "icon": "star",        "branch": "value", "x": -4.34, "y":  2.60, "parent": "pepita_1",    "max_level": 1, "base_cost": 95000,   "cost_mul": 1.0 },
+
+    { "id": "formica_1",    "group": "formica",       "tier": 1, "name_key": "N_FORMICA_NAME",    "desc_key": "N_FORMICA_DESC",    "icon": "ant",         "branch": "auto",  "x":  0.00, "y":  1.10, "parent": "mano",        "max_level": 1, "base_cost": 35,      "cost_mul": 1.0 },
+    { "id": "formica_2",    "group": "formica",       "tier": 2, "name_key": "N_FORMICA_NAME",    "desc_key": "N_FORMICA_DESC",    "icon": "ant",         "branch": "auto",  "x":  0.00, "y":  2.12, "parent": "formica_1",   "max_level": 1, "base_cost": 160,     "cost_mul": 1.0 },
+    { "id": "formica_3",    "group": "formica",       "tier": 3, "name_key": "N_FORMICA_NAME",    "desc_key": "N_FORMICA_DESC",    "icon": "ant",         "branch": "auto",  "x":  0.00, "y":  3.14, "parent": "formica_2",   "max_level": 1, "base_cost": 950,     "cost_mul": 1.0 },
+    { "id": "zampe_1",      "group": "zampe",         "tier": 1, "name_key": "N_ZAMPE_NAME",      "desc_key": "N_ZAMPE_DESC",      "icon": "legs",        "branch": "auto",  "x": -1.08, "y":  1.72, "parent": "formica_1",   "max_level": 1, "base_cost": 280,     "cost_mul": 1.0 },
+    { "id": "zampe_2",      "group": "zampe",         "tier": 2, "name_key": "N_ZAMPE_NAME",      "desc_key": "N_ZAMPE_DESC",      "icon": "legs",        "branch": "auto",  "x": -1.08, "y":  2.72, "parent": "zampe_1",     "max_level": 1, "base_cost": 1800,    "cost_mul": 1.0 },
+    { "id": "zaino_1",      "group": "zaino",         "tier": 1, "name_key": "N_ZAINO_NAME",      "desc_key": "N_ZAINO_DESC",      "icon": "pack",        "branch": "auto",  "x":  1.08, "y":  1.72, "parent": "formica_1",   "max_level": 1, "base_cost": 480,     "cost_mul": 1.0 },
+    { "id": "zaino_2",      "group": "zaino",         "tier": 2, "name_key": "N_ZAINO_NAME",      "desc_key": "N_ZAINO_DESC",      "icon": "pack",        "branch": "auto",  "x":  1.08, "y":  2.72, "parent": "zaino_1",     "max_level": 1, "base_cost": 3400,    "cost_mul": 1.0 },
+
+    { "id": "talpa_1",      "group": "talpa",         "tier": 1, "name_key": "N_TALPA_NAME",      "desc_key": "N_TALPA_DESC",      "icon": "mole",        "branch": "auto",  "x":  0.00, "y":  4.16, "parent": "formica_3",   "max_level": 1, "base_cost": 4500,    "cost_mul": 1.0 },
+    { "id": "talpa_2",      "group": "talpa",         "tier": 2, "name_key": "N_TALPA_NAME",      "desc_key": "N_TALPA_DESC",      "icon": "mole",        "branch": "auto",  "x":  1.08, "y":  4.16, "parent": "talpa_1",     "max_level": 1, "base_cost": 16500,   "cost_mul": 1.0 },
+    { "id": "talpa_3",      "group": "talpa",         "tier": 3, "name_key": "N_TALPA_NAME",      "desc_key": "N_TALPA_DESC",      "icon": "mole",        "branch": "auto",  "x":  2.16, "y":  4.16, "parent": "talpa_2",     "max_level": 1, "base_cost": 58000,   "cost_mul": 1.0 },
+    { "id": "artigli_1",    "group": "artigli",       "tier": 1, "name_key": "N_ARTIGLI_NAME",    "desc_key": "N_ARTIGLI_DESC",    "icon": "claw",        "branch": "auto",  "x":  1.08, "y":  5.16, "parent": "talpa_1",     "max_level": 1, "base_cost": 12500,   "cost_mul": 1.0 },
+    { "id": "artigli_2",    "group": "artigli",       "tier": 2, "name_key": "N_ARTIGLI_NAME",    "desc_key": "N_ARTIGLI_DESC",    "icon": "claw",        "branch": "auto",  "x":  2.16, "y":  5.16, "parent": "artigli_1",   "max_level": 1, "base_cost": 48000,   "cost_mul": 1.0 },
+
+    { "id": "carrucola_1",  "group": "carrucola",     "tier": 1, "name_key": "N_CARRUCOLA_NAME",  "desc_key": "N_CARRUCOLA_DESC",  "icon": "pulley",      "branch": "auto",  "x": -1.14, "y":  4.16, "parent": "talpa_1",     "max_level": 1, "base_cost": 8500,    "cost_mul": 1.0 },
+    { "id": "carrucola_2",  "group": "carrucola",     "tier": 2, "name_key": "N_CARRUCOLA_NAME",  "desc_key": "N_CARRUCOLA_DESC",  "icon": "pulley",      "branch": "auto",  "x": -2.24, "y":  4.16, "parent": "carrucola_1", "max_level": 1, "base_cost": 38000,   "cost_mul": 1.0 },
+    { "id": "carr_vel_1",   "group": "carrucola_vel", "tier": 1, "name_key": "N_CARR_VEL_NAME",   "desc_key": "N_CARR_VEL_DESC",   "icon": "bolt",        "branch": "auto",  "x": -1.14, "y":  5.18, "parent": "carrucola_1", "max_level": 1, "base_cost": 19000,   "cost_mul": 1.0 },
+    { "id": "carr_sec_1",   "group": "carrucola_sec", "tier": 1, "name_key": "N_CARR_SEC_NAME",   "desc_key": "N_CARR_SEC_DESC",   "icon": "bucket",      "branch": "auto",  "x": -2.24, "y":  5.18, "parent": "carrucola_2", "max_level": 1, "base_cost": 64000,   "cost_mul": 1.0 },
+
+    { "id": "nastro_1",     "group": "nastro",        "tier": 1, "name_key": "N_NASTRO_NAME",     "desc_key": "N_NASTRO_DESC",     "icon": "conveyor",    "branch": "auto",  "x":  0.00, "y":  5.18, "parent": "talpa_1",     "max_level": 1, "base_cost": 55000,   "cost_mul": 1.0 },
+    { "id": "nastro_2",     "group": "nastro",        "tier": 2, "name_key": "N_NASTRO_NAME",     "desc_key": "N_NASTRO_DESC",     "icon": "conveyor",    "branch": "auto",  "x":  0.00, "y":  6.20, "parent": "nastro_1",    "max_level": 1, "base_cost": 180000,  "cost_mul": 1.0 },
+    { "id": "pompa_1",      "group": "pompa",         "tier": 1, "name_key": "N_POMPA_NAME",      "desc_key": "N_POMPA_DESC",      "icon": "pump",        "branch": "auto",  "x": -1.08, "y":  6.45, "parent": "nastro_2",    "max_level": 1, "base_cost": 420000,  "cost_mul": 1.0 },
+    { "id": "pompa_2",      "group": "pompa",         "tier": 2, "name_key": "N_POMPA_NAME",      "desc_key": "N_POMPA_DESC",      "icon": "pump",        "branch": "auto",  "x":  1.08, "y":  6.45, "parent": "nastro_2",    "max_level": 1, "base_cost": 950000,  "cost_mul": 1.0 },
+    { "id": "escavatore_1", "group": "escavatore",    "tier": 1, "name_key": "N_ESCAVATORE_NAME", "desc_key": "N_ESCAVATORE_DESC", "icon": "excavator",   "branch": "auto",  "x":  0.00, "y":  7.38, "parent": "pompa_1",     "max_level": 1, "base_cost": 1850000, "cost_mul": 1.0 },
+    { "id": "escavatore_2", "group": "escavatore",    "tier": 2, "name_key": "N_ESCAVATORE_NAME", "desc_key": "N_ESCAVATORE_DESC", "icon": "excavator",   "branch": "auto",  "x":  1.08, "y":  7.48, "parent": "pompa_2",     "max_level": 1, "base_cost": 3600000, "cost_mul": 1.0 },
+
+    { "id": "pennello_1",   "group": "pennello",      "tier": 1, "name_key": "N_PENNELLO_NAME",   "desc_key": "N_PENNELLO_DESC",   "icon": "brush",       "branch": "arch",  "x": -1.15, "y": -0.70, "parent": "mano",        "max_level": 1, "base_cost": 360,     "cost_mul": 1.0 },
+    { "id": "pennello_2",   "group": "pennello",      "tier": 2, "name_key": "N_PENNELLO_NAME",   "desc_key": "N_PENNELLO_DESC",   "icon": "brush",       "branch": "arch",  "x": -2.22, "y": -0.70, "parent": "pennello_1",  "max_level": 1, "base_cost": 2400,    "cost_mul": 1.0 },
+    { "id": "rilevatore_1", "group": "rilevatore",    "tier": 1, "name_key": "N_RILEVATORE_NAME", "desc_key": "N_RILEVATORE_DESC", "icon": "radar",       "branch": "arch",  "x": -3.28, "y": -0.70, "parent": "pennello_2",  "max_level": 1, "base_cost": 7500,    "cost_mul": 1.0 },
+    { "id": "rilevatore_2", "group": "rilevatore",    "tier": 2, "name_key": "N_RILEVATORE_NAME", "desc_key": "N_RILEVATORE_DESC", "icon": "radar",       "branch": "arch",  "x": -4.34, "y": -0.70, "parent": "rilevatore_1","max_level": 1, "base_cost": 26000,   "cost_mul": 1.0 },
+    { "id": "fortuna_1",    "group": "fortuna",       "tier": 1, "name_key": "N_FORTUNA_NAME",    "desc_key": "N_FORTUNA_DESC",    "icon": "clover",      "branch": "arch",  "x": -3.95, "y": -1.72, "parent": "rilevatore_1","max_level": 1, "base_cost": 18000,   "cost_mul": 1.0 },
+    { "id": "fortuna_2",    "group": "fortuna",       "tier": 2, "name_key": "N_FORTUNA_NAME",    "desc_key": "N_FORTUNA_DESC",    "icon": "clover",      "branch": "arch",  "x": -5.02, "y": -1.72, "parent": "fortuna_1",   "max_level": 1, "base_cost": 65000,   "cost_mul": 1.0 }
   ]
 }

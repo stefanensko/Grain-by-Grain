@@ -23,8 +23,8 @@ HUD_HAND,%d / %d
 HUD_BTN_TREE,Albero
 HUD_BTN_RELICS,Sigillo %d/8
 HUD_BTN_SETTINGS,Opzioni
-HUD_HINT_START,"Tieni premuto sulla sabbia per raccogliere, poi solleva per fondere nella Fornace."
-HUD_HINT_JAR,"Riempi la Giara sulla sabbia, poi trascinala su nella Fornace per svuotarla!"
+HUD_HINT_START,"Tieni premuto sulla sabbia per raccogliere, poi trascina il raccolto su nella Fornace 3D!"
+HUD_HINT_JAR,"La Giara è incastrata nella sabbia: riempila e portala su in Fornace in un solo viaggio!"
 HUD_HINT_SCROLL,"Pizzica con due dita per zoomare o trascina la barra a destra per scendere."
 HUD_FURNACE_DROP,Rilascia nella Fornace!
 HUD_SERIES,serie ×%d
@@ -87,7 +87,7 @@ UPD_UP_TO_DATE,App aggiornata (Build #%d)
 N_MANO_NAME,La tua mano
 N_MANO_DESC,"Tocca, raccogli, fondi nella Fornace. Tutto parte da un solo granello."
 N_GIARA_NAME,Giara di vetro
-N_GIARA_DESC,"Si posa sulla sabbia e raccoglie i granelli al posto tuo. Trascinala nella Fornace per svuotarla!"
+N_GIARA_DESC,"Sbloccabile dallo Strato 2: si incastra nella sabbia, accumula più raccolte e la porti in Fornace in un solo viaggio!"
 N_GRANI_NAME,Più granelli
 N_GRANI_DESC,Porti un granello in più a ogni livello.
 N_T1_NAME,Cucchiaino
@@ -103,7 +103,7 @@ N_T5_DESC,Raccogli fino a 5.000 granelli per volta.
 N_MANICO_NAME,Manico lungo
 N_MANICO_DESC,+20% di capienza della mano a ogni livello.
 N_SVELTE_NAME,Dita svelte
-N_SVELTE_DESC,Raccogli il 15% più in fretta a ogni livello.
+N_SVELTE_DESC,Raccogli la sabbia il 22% più velocemente e sblocca la diramazione successiva.
 N_AUTO_NAME,Lancio automatico
 N_AUTO_DESC,A mano piena i granelli partono da soli verso la Giara o la Fornace.
 N_FIONDA_NAME,Fionda
@@ -184,3 +184,20 @@ RELIC_SEC_HIDDEN,"RELIQUIE NASCOSTE (%d)"
 RELIC_HIDDEN_NAME,Reliquia sconosciuta
 RELIC_HIDDEN_DESC,"Ancora sepolta sotto la sabbia — scava negli strati per portarla alla luce."
 RELIC_HIDDEN_POWER,Potenziamento: ???
+N_RISALITA_NAME,Corrente calda
+N_RISALITA_DESC,"Risali il pozzo molto più velocemente quando trascini sabbia o la Giara verso la Fornace."
+TREE_UNLOCKED,Sbloccato ✓
+TREE_AVAILABLE,Disponibile
+TREE_FREE,Riscatta GRATIS (Tutorial)
+TREE_REQ_STRATUM,"Richiede Strato %d (%s)"
+HUD_DRAG_TO_FURNACE,"Trascina il mucchietto raccolto su nella Fornace 3D!"
+HUD_ASCENDING_FURNACE,"▲ Risalendo verso la Fornace..."
+HUD_BTN_TO_FURNACE,"↑ Fornace"
+HUD_BTN_TO_DIG,"↓ Torna allo scavo"
+HUD_STRATUM2_JAR_UNLOCKED,"Strato 2 raggiunto! Ora puoi sbloccare la Giara nell'Albero!"
+HUD_RELIC_BURIED_TAP,"Reliquia bloccata sotto la sabbia! Scava tutti i granelli sopra di lei per liberarla."
+TUT_STEP_1,"TUTORIAL 1/3 • Tieni premuto sulla sabbia dorata per raccogliere"
+TUT_STEP_2,"TUTORIAL 2/3 • Trascina la sabbia raccolta fin dentro la Fornace 3D in alto!"
+TUT_STEP_3,"TUTORIAL 3/3 • Tocca 'Albero' e riscatta GRATIS l'aumento di velocità!"
+TUT_TREE_BANNER,"TUTORIAL • Tocca 'Dita svelte I' a destra e premi Riscatta GRATIS!"
+TUT_COMPLETE,"Tutorial completato! Scava negli strati, libera le 8 Reliquie e raggiungi la Piramide!"

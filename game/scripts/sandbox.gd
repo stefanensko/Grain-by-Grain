@@ -9,6 +9,7 @@ var _state: FondoGameState
 var _sim: SandSim
 var _audio: FondoSandAudio
 var _updater: FondoUpdater
+var _furnace_3d: FondoFurnace3D
 var _tree_overlay: FondoTreeOverlay
 var _relic_chamber: FondoRelicChamber
 var _ending_parallax: FondoEndingParallax
@@ -17,12 +18,12 @@ var _multimesh_node: MultiMeshInstance2D
 var _multimesh: MultiMesh
 var _shader_mat: ShaderMaterial
 var _camera: Camera2D
+var _embedded_node: Node2D
 var _helpers_node: Node2D
 var _stage_overlay: Control
 var _minimap_ctrl: Control
 
 # High-craft 2.5D art assets
-var _furnace_tex: Texture2D
 var _wall_tex: Texture2D
 var _jar_tex: Texture2D
 var _pyramid_tex: Texture2D
@@ -30,6 +31,7 @@ var _ui_font: Font
 
 var _world_width: float = 432.0
 var _world_height: float = 11000.0
+var _initial_surface_y: float = 420.0
 var _headroom: float = 420.0
 var _max_instances: int = 120000
 var _gravity_mag: float = 1000.0
@@ -43,17 +45,24 @@ var _zoom_presets: Array[float] = [1.0, 2.0, 3.8]
 var _zoom_preset_idx: int = 0
 var _cam_x: float = 216.0
 var _cam_y: float = 0.0
+var _cam_glide_target: float = -1.0
 
-# Gameplay state: Hand (pre-Giara) & Physical Draggable Giara (post-Giara)
+# Gameplay state: Manual Drag-to-Furnace Hand Pouch & World-Space Wedged Giara (Strato 2+)
 var _hand_grains: int = 0
 var _hand_golds: int = 0
 var _hand_value_sum: float = 0.0
+var _carrying_hand: bool = false
+var _touch_start_screen: Vector2 = Vector2.ZERO
+
 var _jar_grains: int = 0
 var _jar_golds: int = 0
 var _jar_value_sum: float = 0.0
-var _jar_screen_pos: Vector2 = Vector2.ZERO
+var _jar_world_x: float = 104.0
+var _jar_world_pos: Vector2 = Vector2.ZERO
+var _jar_drag_screen_pos: Vector2 = Vector2.ZERO
 var _dragging_jar: bool = false
 var _jar_touch_idx: int = -1
+var _auto_ascending: bool = false
 
 var _scoop_acc: float = 0.0
 var _launch_cool: float = 0.0
@@ -63,17 +72,18 @@ var _shown_coins: float = 0.0
 var _furnace_flare: float = 0.0
 var _fire_phase: float = 0.0
 var _machine_acc: float = 0.0
-var _pulley_timers: Array[float] = [0.0, 1.8]
+var _pulley_timers: Array[float] = [0.0, 1.6]
 var _pulley_blocked: bool = false
 var _compact_blocked: bool = false
 var _compact_warn_timer: float = 0.0
+var _toast_msg: String = ""
+var _toast_timer: float = 0.0
 var _pyr_initial_cover: int = 1
 var _pyr_cover_now: int = 0
 var _pyr_uncover_pct: int = 0
 var _relic_check_timer: float = 0.0
 var _sector_relics: Array = []
 var _save_timer: float = 0.0
-var _hud_timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 # Visual particles & physical helpers
@@ -83,7 +93,7 @@ var _floats: Array = []   # [{pos, txt, t, col}]
 var _ants: Array = []
 var _moles: Array = []
 
-# Multi-touch tracking (single finger scoop/drag jar, two fingers pinch-zoom + pan)
+# Multi-touch tracking
 var _touches: Dictionary = {}
 var _touch_times: Dictionary = {}
 var _primary_touch: int = -1
@@ -104,6 +114,7 @@ var _hud_root: Control
 var _coins_lbl: Label
 var _left_lbl: Label
 var _progress_bar: ProgressBar
+var _hand_panel: PanelContainer
 var _hand_tool_ico: Control
 var _hand_tool_lbl: Label
 var _hand_count_lbl: Label
@@ -112,6 +123,8 @@ var _tree_btn: Button
 var _tree_badge: Label
 var _relic_btn: Button
 var _zoom_btn: Button
+var _to_furnace_btn: Button
+var _to_dig_btn: Button
 var _pyramid_btn: Button
 var _hint_lbl: Label
 var _stratum_lbl: Label
@@ -170,7 +183,6 @@ func _ready() -> void:
 	_update_camera_fit()
 	_refresh_hud(_state.get_stats(), _sim.get_stats())
 
-	# Play the 3-slide Illustrated Parallax Lore Intro on first launch!
 	if not _state.lore_v8_seen:
 		_ending_parallax.play_lore()
 		_sync_overlay_visibility()
@@ -180,13 +192,17 @@ func _reset_all_input_state() -> void:
 	_touches.clear()
 	_touch_times.clear()
 	_primary_touch = -1
+	_carrying_hand = false
 	_dragging_jar = false
 	_jar_touch_idx = -1
+	_auto_ascending = false
 	_minimap_dragging = false
 	_pinch_prev_dist = 0.0
 	_scoop_acc = 0.0
 	_launch_cool = 0.0
 	_compact_blocked = false
+	if _furnace_3d != null:
+		_furnace_3d.set_drop_hover(false)
 	if _tree_overlay != null:
 		_tree_overlay.reset_input_state()
 	if get_tree() != null:
@@ -239,6 +255,11 @@ func _setup_world_nodes() -> void:
 	_camera.enabled = true
 	add_child(_camera)
 
+	# World-space 3D Furnace sitting at the top of the excavation shaft!
+	_furnace_3d = FondoFurnace3D.new()
+	_furnace_3d.z_index = 4
+	add_child(_furnace_3d)
+
 	_multimesh = MultiMesh.new()
 	_multimesh.transform_format = MultiMesh.TRANSFORM_2D
 	_multimesh.use_colors = false
@@ -252,7 +273,13 @@ func _setup_world_nodes() -> void:
 	_shader_mat = ShaderMaterial.new()
 	_shader_mat.shader = load("res://shaders/grain.gdshader")
 
+	_embedded_node = Node2D.new()
+	_embedded_node.z_index = 5
+	_embedded_node.draw.connect(_draw_embedded_behind_sand)
+	add_child(_embedded_node)
+
 	_multimesh_node = MultiMeshInstance2D.new()
+	_multimesh_node.z_index = 6
 	_multimesh_node.multimesh = _multimesh
 	_multimesh_node.material = _shader_mat
 	add_child(_multimesh_node)
@@ -262,7 +289,6 @@ func _setup_world_nodes() -> void:
 	_helpers_node.draw.connect(_draw_helpers_on_top)
 	add_child(_helpers_node)
 
-	_furnace_tex = load("res://assets/textures/furnace_alcove.png") as Texture2D
 	_wall_tex = load("res://assets/textures/sandstone_wall.png") as Texture2D
 	_jar_tex = load("res://assets/textures/glass_jar.png") as Texture2D
 	_pyramid_tex = load("res://assets/textures/pyramid_monument.png") as Texture2D
@@ -280,6 +306,10 @@ func _init_simulation() -> void:
 	_sim.init(rem, _world_width, seed_val, _headroom)
 	_sim.set_awake_budget(int(_awake_budgets[_budget_idx]))
 	_world_height = _sim.get_world_height()
+	_initial_surface_y = _sim.get_surface_y()
+
+	# Mount the 3D Furnace flush on top of the initial sand surface in world space (zero gap)!
+	_furnace_3d.setup(_world_width, _initial_surface_y + 4.0)
 
 	# In Sector 5, embed the solid Monumental Pyramid at the bottom so sand buries its exterior flanks & apex!
 	if _state.current_sector == _state.total_sectors - 1:
@@ -298,18 +328,38 @@ func _init_simulation() -> void:
 		_pyr_uncover_pct = 0
 
 	_multimesh.custom_aabb = AABB(
-		Vector3(-400.0, -400.0, -10.0),
-		Vector3(_world_width + 800.0, _world_height + 800.0, 20.0)
+		Vector3(-400.0, -600.0, -10.0),
+		Vector3(_world_width + 800.0, _world_height + 1200.0, 20.0)
 	)
 
-	_shader_mat.set_shader_parameter("surface_y", _sim.get_surface_y())
+	_shader_mat.set_shader_parameter("surface_y", _initial_surface_y)
 	_shader_mat.set_shader_parameter("world_height", _world_height)
-	_sector_relics = _state.get_sector_relics(_state.current_sector, _world_width, _sim.get_surface_y(), _world_height)
+	_sector_relics = _state.get_sector_relics(_state.current_sector, _world_width, _initial_surface_y, _world_height)
+
+	# Position wedged Giara embedded into the sand on the left side of the dig
+	_jar_world_x = 108.0
+	var jar_col_y := _sim.get_column_surface_y(_jar_world_x, 15.0)
+	_jar_world_pos = Vector2(_jar_world_x, minf(_world_height - 28.0, jar_col_y - 19.0))
+
+	# Carve C++ solid pockets for buried Relics (& upper waist of wedged Giara so real sand grains bury its lower third!)
+	_sync_world_obstacles(true)
+	for rel in _sector_relics:
+		var rx := float(rel["x"])
+		var ry := float(rel["y"])
+		var rs := float(rel["size"])
+		var above := _sim.count_grains_in_rect(rx - rs * 0.80, maxf(0.0, ry - rs * 2.3), rx + rs * 0.80, ry - rs * 0.65)
+		rel["initial_above"] = maxi(1, above)
+		rel["above_now"] = above
+		if above <= 4:
+			rel["uncovered"] = true
+
 	_cam_x = _world_width * 0.5
 	_cam_y = _min_cam_y()
+	_cam_glide_target = -1.0
 	_hand_grains = 0
 	_hand_golds = 0
 	_hand_value_sum = 0.0
+	_carrying_hand = false
 	_jar_grains = 0
 	_jar_golds = 0
 	_jar_value_sum = 0.0
@@ -320,6 +370,27 @@ func _init_simulation() -> void:
 	_moles.clear()
 	_clamp_camera()
 	queue_redraw()
+
+
+func _sync_world_obstacles(carve_sleeping: bool) -> void:
+	var xyr := PackedFloat32Array()
+	for rel in _sector_relics:
+		if not bool(rel["found"]):
+			xyr.append(float(rel["x"]))
+			xyr.append(float(rel["y"]))
+			xyr.append(float(rel["size"]) * 0.88)
+	var st := _state.get_stats()
+	if bool(st["has_jar"]) and not _dragging_jar and _jar_world_pos.length() > 1.0 and not carve_sleeping:
+		# Awake grains deflect off the wedged glass waist while sleeping surface grains naturally bury its bottom 30%!
+		xyr.append(_jar_world_pos.x)
+		xyr.append(_jar_world_pos.y + 8.0)
+		xyr.append(14.0)
+	_sim.set_obstacles(xyr, carve_sleeping)
+
+
+func _show_toast(msg: String, duration: float = 3.2) -> void:
+	_toast_msg = msg
+	_toast_timer = duration
 
 
 func _pill(hex: String, radius: int = 28, border_hex: String = "", border_w: int = 0, shadow_sz: int = 0) -> StyleBoxFlat:
@@ -340,6 +411,10 @@ func _pill(hex: String, radius: int = 28, border_hex: String = "", border_w: int
 	return st
 
 
+func _top_hud_bottom_y() -> float:
+	return _top_pad + 204.0
+
+
 func _setup_ui() -> void:
 	var theme_cfg: Dictionary = _cfg.get("theme", {})
 	var prim := "#F4B254"
@@ -351,10 +426,10 @@ func _setup_ui() -> void:
 	var win_size := DisplayServer.window_get_size()
 	if win_size.y > 0 and safe.size.y > 0:
 		var scale_y := 2400.0 / float(win_size.y)
-		_top_pad = maxf(48.0, float(safe.position.y) * scale_y + 18.0)
-		_bot_pad = maxf(44.0, float(win_size.y - (safe.position.y + safe.size.y)) * scale_y + 18.0)
+		_top_pad = maxf(44.0, float(safe.position.y) * scale_y + 14.0)
+		_bot_pad = maxf(40.0, float(win_size.y - (safe.position.y + safe.size.y)) * scale_y + 14.0)
 
-	# Layer 10: Gameplay Stage & HUD
+	# Layer 10: Gameplay Stage & Compact Floating HUD (3D Furnace lives in world space below this!)
 	_canvas = CanvasLayer.new()
 	_canvas.layer = 10
 	add_child(_canvas)
@@ -364,33 +439,31 @@ func _setup_ui() -> void:
 	_canvas.add_child(_hud_root)
 	_fill_rect(_hud_root)
 
-	# Full-screen stage overlay: Fixed Fornace Alcove at top, Draggable Giara on sand, Gathering Ring, Flying Grains, Embers, +€!
 	_stage_overlay = Control.new()
 	_stage_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage_overlay.draw.connect(_draw_stage_overlay)
 	_hud_root.add_child(_stage_overlay)
 	_fill_rect(_stage_overlay)
 
-	# 1. Top Header Bar over the sunlit Fornace Alcove (1:1 Nano Banana gameplay mockup):
-	#    Circular Settings | Centered Obsidian-Gold Wallet Pill | Circular Audio
+	# 1. Compact Floating Top Bar (Settings | Wallet Pill | Sound)
 	var top_bar := HBoxContainer.new()
 	top_bar.anchor_left = 0.0
 	top_bar.anchor_right = 1.0
 	top_bar.anchor_top = 0.0
 	top_bar.anchor_bottom = 0.0
-	top_bar.offset_left = 26
-	top_bar.offset_right = -26
+	top_bar.offset_left = 24
+	top_bar.offset_right = -24
 	top_bar.offset_top = _top_pad
-	top_bar.offset_bottom = _top_pad + 150
-	top_bar.add_theme_constant_override("separation", 20)
+	top_bar.offset_bottom = _top_pad + 122
+	top_bar.add_theme_constant_override("separation", 16)
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(top_bar)
 
 	var set_btn := Button.new()
-	set_btn.custom_minimum_size = Vector2(96, 96)
+	set_btn.custom_minimum_size = Vector2(92, 92)
 	set_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	set_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE6", 48, "#D9A96C80", 2, 10))
-	set_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF2", 48, "#F4C27A", 2, 4))
+	set_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE8", 46, "#D9A96C88", 2, 10))
+	set_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF5", 46, "#F4C27A", 2, 4))
 	set_btn.pressed.connect(func():
 		_refresh_settings_labels()
 		_settings_backdrop.visible = not _settings_backdrop.visible
@@ -408,24 +481,24 @@ func _setup_ui() -> void:
 	top_bar.add_child(left_sp)
 
 	var wallet_panel := PanelContainer.new()
-	wallet_panel.custom_minimum_size = Vector2(560, 146)
+	wallet_panel.custom_minimum_size = Vector2(540, 120)
 	wallet_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var wst := _pill("#2A1F16EB", 73, "#C7965888", 2, 14)
-	wst.content_margin_left = 34
-	wst.content_margin_right = 34
-	wst.content_margin_top = 14
-	wst.content_margin_bottom = 14
+	var wst := _pill("#261B13F0", 60, "#C7965899", 2, 12)
+	wst.content_margin_left = 30
+	wst.content_margin_right = 30
+	wst.content_margin_top = 10
+	wst.content_margin_bottom = 10
 	wallet_panel.add_theme_stylebox_override("panel", wst)
 	top_bar.add_child(wallet_panel)
 
 	var wv := VBoxContainer.new()
 	wv.alignment = BoxContainer.ALIGNMENT_CENTER
-	wv.add_theme_constant_override("separation", 6)
+	wv.add_theme_constant_override("separation", 4)
 	wallet_panel.add_child(wv)
 
 	_coins_lbl = Label.new()
 	_coins_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_coins_lbl.add_theme_font_size_override("font_size", 50)
+	_coins_lbl.add_theme_font_size_override("font_size", 42)
 	_coins_lbl.add_theme_color_override("font_color", Color("#FCE0A2"))
 	wv.add_child(_coins_lbl)
 
@@ -433,20 +506,20 @@ func _setup_ui() -> void:
 	_progress_bar.min_value = 0.0
 	_progress_bar.max_value = 1.0
 	_progress_bar.show_percentage = false
-	_progress_bar.custom_minimum_size = Vector2(0, 14)
+	_progress_bar.custom_minimum_size = Vector2(0, 12)
 	var pbg := StyleBoxFlat.new()
 	pbg.bg_color = Color("#17100A")
-	pbg.set_corner_radius_all(7)
+	pbg.set_corner_radius_all(6)
 	var pfg := StyleBoxFlat.new()
 	pfg.bg_color = Color("#F5BA5E")
-	pfg.set_corner_radius_all(7)
+	pfg.set_corner_radius_all(6)
 	_progress_bar.add_theme_stylebox_override("background", pbg)
 	_progress_bar.add_theme_stylebox_override("fill", pfg)
 	wv.add_child(_progress_bar)
 
 	_left_lbl = Label.new()
 	_left_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_left_lbl.add_theme_font_size_override("font_size", 23)
+	_left_lbl.add_theme_font_size_override("font_size", 20)
 	_left_lbl.add_theme_color_override("font_color", Color(txt2))
 	wv.add_child(_left_lbl)
 
@@ -456,10 +529,10 @@ func _setup_ui() -> void:
 	top_bar.add_child(right_sp)
 
 	var snd_btn := Button.new()
-	snd_btn.custom_minimum_size = Vector2(96, 96)
+	snd_btn.custom_minimum_size = Vector2(92, 92)
 	snd_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	snd_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE6", 48, "#D9A96C80", 2, 10))
-	snd_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF2", 48, "#F4C27A", 2, 4))
+	snd_btn.add_theme_stylebox_override("normal", _pill("#3B2B1EE8", 46, "#D9A96C88", 2, 10))
+	snd_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF5", 46, "#F4C27A", 2, 4))
 	snd_btn.pressed.connect(func():
 		_state.settings["audio"] = not bool(_state.settings.get("audio", true))
 		_apply_settings()
@@ -472,9 +545,7 @@ func _setup_ui() -> void:
 	_fill_rect(_snd_icon_ctrl)
 	top_bar.add_child(snd_btn)
 
-	# 2. Clean Sub-Alcove Strip right below the Fornace ledge (ZERO overlap with Fornace, Minimap, or Debug!):
-	#    Left: Sigillo X/8 | Center: Stratum & Hardness Pill | Right: Quick Zoom 1x
-	var alcove_h := _top_pad + 456.0
+	# 2. Sub-Bar Strip directly under Top Bar: Sigillo X/8 | Stratum & Hardness | 1x Zoom
 	var sub_bar := HBoxContainer.new()
 	sub_bar.anchor_left = 0.0
 	sub_bar.anchor_right = 1.0
@@ -482,22 +553,22 @@ func _setup_ui() -> void:
 	sub_bar.anchor_bottom = 0.0
 	sub_bar.offset_left = 24
 	sub_bar.offset_right = -24
-	sub_bar.offset_top = alcove_h + 12.0
-	sub_bar.offset_bottom = alcove_h + 80.0
+	sub_bar.offset_top = _top_pad + 132.0
+	sub_bar.offset_bottom = _top_pad + 196.0
 	sub_bar.add_theme_constant_override("separation", 12)
 	sub_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(sub_bar)
 
 	_relic_btn = Button.new()
 	_relic_btn.text = tr("HUD_BTN_RELICS") % 0
-	_relic_btn.custom_minimum_size = Vector2(186, 66)
+	_relic_btn.custom_minimum_size = Vector2(182, 62)
 	_relic_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_relic_btn.add_theme_font_size_override("font_size", 23)
-	_relic_btn.add_theme_stylebox_override("normal", _pill("#2C1F14EC", 33, "#E8B45E99", 2, 8))
-	_relic_btn.add_theme_stylebox_override("pressed", _pill("#4C341EF5", 33, "#FFE082", 2, 4))
+	_relic_btn.add_theme_font_size_override("font_size", 22)
+	_relic_btn.add_theme_stylebox_override("normal", _pill("#2C1F14F0", 31, "#E8B45EAA", 2, 8))
+	_relic_btn.add_theme_stylebox_override("pressed", _pill("#4C341EF8", 31, "#FFE082", 2, 4))
 	_relic_btn.add_theme_color_override("font_color", Color("#FCE0A2"))
 	_relic_btn.pressed.connect(func():
-		_release_primary_touch()
+		_reset_all_input_state()
 		_relic_chamber.open_chamber()
 		_sync_overlay_visibility()
 	)
@@ -508,24 +579,65 @@ func _setup_ui() -> void:
 	_stratum_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_stratum_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_stratum_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_stratum_lbl.custom_minimum_size = Vector2(0, 58)
-	_stratum_lbl.add_theme_font_size_override("font_size", 22)
+	_stratum_lbl.custom_minimum_size = Vector2(0, 56)
+	_stratum_lbl.add_theme_font_size_override("font_size", 21)
 	_stratum_lbl.add_theme_color_override("font_color", Color("#FCE0A2"))
-	_stratum_lbl.add_theme_stylebox_override("normal", _pill("#261B12E6", 29, "#C7965878", 2, 6))
+	_stratum_lbl.add_theme_stylebox_override("normal", _pill("#261B12EC", 28, "#C7965880", 2, 6))
 	sub_bar.add_child(_stratum_lbl)
 
 	_zoom_btn = Button.new()
 	_zoom_btn.text = "1×"
-	_zoom_btn.custom_minimum_size = Vector2(96, 66)
+	_zoom_btn.custom_minimum_size = Vector2(92, 62)
 	_zoom_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_zoom_btn.add_theme_font_size_override("font_size", 26)
-	_zoom_btn.add_theme_stylebox_override("normal", _pill("#2C1F14EC", 33, "#D9A96C88", 2, 8))
-	_zoom_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF5", 33, "#F4C27A", 2, 4))
+	_zoom_btn.add_theme_font_size_override("font_size", 25)
+	_zoom_btn.add_theme_stylebox_override("normal", _pill("#2C1F14F0", 31, "#D9A96C88", 2, 8))
+	_zoom_btn.add_theme_stylebox_override("pressed", _pill("#543D2BF5", 31, "#F4C27A", 2, 4))
 	_zoom_btn.add_theme_color_override("font_color", Color("#F9D896"))
 	_zoom_btn.pressed.connect(_on_cycle_zoom)
 	sub_bar.add_child(_zoom_btn)
 
-	# 3. Sleek Right-Edge 5-Strata Depth Minimap (cleanly below Zoom button and above Hint/Bottom bar!)
+	# Quick Shaft Elevator Pills (appear ONLY when 3D Furnace is off-screen above, or Dig frontier is off-screen below!)
+	_to_furnace_btn = Button.new()
+	_to_furnace_btn.visible = false
+	_to_furnace_btn.text = tr("HUD_BTN_TO_FURNACE")
+	_to_furnace_btn.anchor_left = 0.5
+	_to_furnace_btn.anchor_right = 0.5
+	_to_furnace_btn.anchor_top = 0.0
+	_to_furnace_btn.anchor_bottom = 0.0
+	_to_furnace_btn.offset_left = -126
+	_to_furnace_btn.offset_right = 126
+	_to_furnace_btn.offset_top = _top_hud_bottom_y() + 10.0
+	_to_furnace_btn.offset_bottom = _top_hud_bottom_y() + 74.0
+	_to_furnace_btn.add_theme_font_size_override("font_size", 24)
+	_to_furnace_btn.add_theme_stylebox_override("normal", _pill("#4D2B14F2", 32, "#FFB85C", 2, 10))
+	_to_furnace_btn.add_theme_stylebox_override("pressed", _pill("#6E3D1BF8", 32, "#FFE082", 2, 4))
+	_to_furnace_btn.add_theme_color_override("font_color", Color("#FFE5A3"))
+	_to_furnace_btn.pressed.connect(func():
+		_cam_glide_target = _min_cam_y()
+	)
+	_hud_root.add_child(_to_furnace_btn)
+
+	_to_dig_btn = Button.new()
+	_to_dig_btn.visible = false
+	_to_dig_btn.text = tr("HUD_BTN_TO_DIG")
+	_to_dig_btn.anchor_left = 0.5
+	_to_dig_btn.anchor_right = 0.5
+	_to_dig_btn.anchor_top = 0.0
+	_to_dig_btn.anchor_bottom = 0.0
+	_to_dig_btn.offset_left = -156
+	_to_dig_btn.offset_right = 156
+	_to_dig_btn.offset_top = _top_hud_bottom_y() + 510.0
+	_to_dig_btn.offset_bottom = _top_hud_bottom_y() + 574.0
+	_to_dig_btn.add_theme_font_size_override("font_size", 23)
+	_to_dig_btn.add_theme_stylebox_override("normal", _pill("#2E2218F0", 32, "#D9A96CAA", 2, 10))
+	_to_dig_btn.add_theme_stylebox_override("pressed", _pill("#493626F8", 32, "#FFE082", 2, 4))
+	_to_dig_btn.add_theme_color_override("font_color", Color("#FCE0A2"))
+	_to_dig_btn.pressed.connect(func():
+		_cam_glide_target = _dig_surface_cam_y()
+	)
+	_hud_root.add_child(_to_dig_btn)
+
+	# 3. Sleek Right-Edge 5-Strata Depth Minimap (with Golden Relic Diamond Markers!)
 	_minimap_ctrl = Control.new()
 	_minimap_ctrl.anchor_left = 1.0
 	_minimap_ctrl.anchor_right = 1.0
@@ -533,14 +645,14 @@ func _setup_ui() -> void:
 	_minimap_ctrl.anchor_bottom = 1.0
 	_minimap_ctrl.offset_left = -58
 	_minimap_ctrl.offset_right = -14
-	_minimap_ctrl.offset_top = alcove_h + 96.0
+	_minimap_ctrl.offset_top = _top_hud_bottom_y() + 18.0
 	_minimap_ctrl.offset_bottom = -(_bot_pad + 236.0)
 	_minimap_ctrl.mouse_filter = Control.MOUSE_FILTER_STOP
 	_minimap_ctrl.draw.connect(_draw_depth_minimap)
 	_minimap_ctrl.gui_input.connect(_on_minimap_input)
 	_hud_root.add_child(_minimap_ctrl)
 
-	# 4. Contextual Banner Slot above Bottom Bar (either Pyramid Final CTA OR Hint Pill — never overlapping!)
+	# 4. Contextual Banner Slot above Bottom Bar (Tutorial / Toast / Pyramid Final CTA / Hints — never overlapping!)
 	_pyramid_btn = Button.new()
 	_pyramid_btn.visible = false
 	_pyramid_btn.text = tr("HUD_PYRAMID_BTN")
@@ -573,17 +685,16 @@ func _setup_ui() -> void:
 	_hint_lbl.anchor_right = 1.0
 	_hint_lbl.anchor_top = 1.0
 	_hint_lbl.anchor_bottom = 1.0
-	_hint_lbl.offset_left = 38
-	_hint_lbl.offset_right = -38
-	_hint_lbl.offset_top = -(_bot_pad + 224.0)
-	_hint_lbl.offset_bottom = -(_bot_pad + 148.0)
+	_hint_lbl.offset_left = 34
+	_hint_lbl.offset_right = -34
+	_hint_lbl.offset_top = -(_bot_pad + 232.0)
+	_hint_lbl.offset_bottom = -(_bot_pad + 146.0)
 	_hint_lbl.add_theme_font_size_override("font_size", 23)
 	_hint_lbl.add_theme_color_override("font_color", Color(txt))
-	_hint_lbl.add_theme_stylebox_override("normal", _pill("#261B12EC", 28, "#C7965870", 2, 8))
+	_hint_lbl.add_theme_stylebox_override("normal", _pill("#261B12F2", 28, "#E0A85899", 2, 10))
 	_hud_root.add_child(_hint_lbl)
 
-	# 5. Bottom One-Handed Floating Capsules (1:1 Nano Banana gameplay mockup):
-	#    Left: Tool Vector Icon + Name + Count + Golden Bar | Right: Golden "Albero" Stadium Button + Mint Badge
+	# 5. Bottom One-Handed Floating Capsules (Tool Load Capsule + Albero Button)
 	var bot_bar := HBoxContainer.new()
 	bot_bar.anchor_left = 0.0
 	bot_bar.anchor_right = 1.0
@@ -594,21 +705,24 @@ func _setup_ui() -> void:
 	bot_bar.offset_top = -(_bot_pad + 132.0)
 	bot_bar.offset_bottom = -_bot_pad
 	bot_bar.add_theme_constant_override("separation", 18)
+	bot_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(bot_bar)
 
-	var hand_panel := PanelContainer.new()
-	hand_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hand_panel = PanelContainer.new()
+	_hand_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hand_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var h_st := _pill("#36271BEC", 54, "#D9A96C88", 2, 12)
 	h_st.content_margin_left = 24
 	h_st.content_margin_right = 26
 	h_st.content_margin_top = 16
 	h_st.content_margin_bottom = 16
-	hand_panel.add_theme_stylebox_override("panel", h_st)
-	bot_bar.add_child(hand_panel)
+	_hand_panel.add_theme_stylebox_override("panel", h_st)
+	bot_bar.add_child(_hand_panel)
 
 	var hand_hbox := HBoxContainer.new()
 	hand_hbox.add_theme_constant_override("separation", 16)
-	hand_panel.add_child(hand_hbox)
+	hand_hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hand_panel.add_child(hand_hbox)
 
 	_hand_tool_ico = Control.new()
 	_hand_tool_ico.custom_minimum_size = Vector2(52, 52)
@@ -621,9 +735,11 @@ func _setup_ui() -> void:
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.alignment = BoxContainer.ALIGNMENT_CENTER
 	hv.add_theme_constant_override("separation", 10)
+	hv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_hbox.add_child(hv)
 
 	var hr := HBoxContainer.new()
+	hr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hv.add_child(hr)
 
 	_hand_tool_lbl = Label.new()
@@ -642,6 +758,7 @@ func _setup_ui() -> void:
 	_hand_bar.max_value = 1.0
 	_hand_bar.show_percentage = false
 	_hand_bar.custom_minimum_size = Vector2(0, 18)
+	_hand_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var hbg := StyleBoxFlat.new()
 	hbg.bg_color = Color("#1B120C")
 	hbg.set_corner_radius_all(9)
@@ -658,7 +775,7 @@ func _setup_ui() -> void:
 	_tree_btn.add_theme_stylebox_override("normal", _pill(prim, 54, "#FFE0A3", 2, 12))
 	_tree_btn.add_theme_stylebox_override("pressed", _pill("#DC9638", 54, "#F5BE69", 2, 4))
 	_tree_btn.pressed.connect(func():
-		_release_primary_touch()
+		_reset_all_input_state()
 		_tree_overlay.open_tree()
 		_sync_overlay_visibility()
 	)
@@ -707,11 +824,11 @@ func _setup_ui() -> void:
 	_tree_badge.add_theme_stylebox_override("normal", bdg_st)
 	_tree_btn.add_child(_tree_badge)
 
-	# 6. Collapsible Debug Panel cleanly positioned BELOW sub-alcove strip (zero overlap with Sigillo X/8!)
+	# 6. Collapsible Debug Panel cleanly positioned below sub-bar
 	_debug_panel = PanelContainer.new()
 	_debug_panel.visible = bool(_state.settings.get("debug", false))
 	_debug_panel.add_theme_stylebox_override("panel", _pill("#201812EC", 22, "#6E563B", 1))
-	_debug_panel.position = Vector2(24, alcove_h + 96.0)
+	_debug_panel.position = Vector2(24, _top_hud_bottom_y() + 18.0)
 	_hud_root.add_child(_debug_panel)
 
 	var dbg_v := VBoxContainer.new()
@@ -771,13 +888,13 @@ func _setup_ui() -> void:
 			FondoSaveManager.save_atomic(_state)
 	)
 
-	# Layer 40: Centered Settings & Reset Modals with dimmed backdrop
+	# Layer 40: Centered Settings & Reset Modals
 	_modal_canvas = CanvasLayer.new()
 	_modal_canvas.layer = 40
 	add_child(_modal_canvas)
 	_build_settings_modal(_modal_canvas, "#261D16", "#3A2C21", prim, on_prim, txt)
 
-	# Layer 50: Topmost OTA Updater Banner (always reachable above every screen!)
+	# Layer 50: Topmost OTA Updater Banner
 	_updater_canvas = CanvasLayer.new()
 	_updater_canvas.layer = 50
 	add_child(_updater_canvas)
@@ -791,8 +908,8 @@ func _setup_ui() -> void:
 	_update_panel.anchor_bottom = 0.0
 	_update_panel.offset_left = 26
 	_update_panel.offset_right = -26
-	_update_panel.offset_top = _top_pad + 162
-	_update_panel.offset_bottom = _top_pad + 266
+	_update_panel.offset_top = _top_pad + 140
+	_update_panel.offset_bottom = _top_pad + 244
 	_updater_canvas.add_child(_update_panel)
 
 	var uh := HBoxContainer.new()
@@ -823,7 +940,6 @@ func _setup_ui() -> void:
 	uclose.pressed.connect(func(): _update_panel.visible = false)
 	uh.add_child(uclose)
 
-	# Debug-only quick previews of the Parallax Ending & Buried Pyramid excavation
 	var end_dbg_btn := Button.new()
 	end_dbg_btn.text = "Anteprima Finale"
 	end_dbg_btn.add_theme_font_size_override("font_size", 20)
@@ -846,7 +962,7 @@ func _setup_ui() -> void:
 		_state.sold = _state.total_grains - 38000
 		_state.pyramid_exterior_freed = false
 		_init_simulation()
-		_cam_y = _world_height - 260.0
+		_cam_y = _max_cam_y()
 		_clamp_camera()
 	)
 	dbg_v.add_child(pyr_dbg_btn)
@@ -948,6 +1064,24 @@ func _draw_depth_minimap() -> void:
 		if float(b[0]) > 0.0:
 			_minimap_ctrl.draw_line(Vector2(bx + 3.0, y0), Vector2(bx + bar_w - 3.0, y0), Color("#1A1410", 0.9), 2.0)
 
+	# Golden Relic Diamond Markers on the minimap so the player sees where each sector's Relics are buried!
+	var pile_h := maxf(1.0, _world_height - _initial_surface_y)
+	for rel in _sector_relics:
+		if bool(rel["found"]):
+			continue
+		var r_frac := clampf((float(rel["y"]) - _initial_surface_y) / pile_h, 0.0, 1.0)
+		var ry_m := 8.0 + r_frac * inner_h
+		var rcx := bx + bar_w * 0.5
+		var d_sz := 9.0 if bool(rel["uncovered"]) else 7.5
+		var d_pts := PackedVector2Array([
+			Vector2(rcx, ry_m - d_sz),
+			Vector2(rcx + d_sz, ry_m),
+			Vector2(rcx, ry_m + d_sz),
+			Vector2(rcx - d_sz, ry_m),
+		])
+		_minimap_ctrl.draw_colored_polygon(d_pts, Color("#FFE082") if bool(rel["uncovered"]) else Color("#F5B85C"))
+		_minimap_ctrl.draw_polyline(PackedVector2Array([d_pts[0], d_pts[1], d_pts[2], d_pts[3], d_pts[0]]), Color("#231507"), 1.8, true)
+
 	var vis_h := _get_visible_world_height()
 	var min_y := _min_cam_y()
 	var max_y := maxf(min_y + 1.0, _max_cam_y())
@@ -955,7 +1089,7 @@ func _draw_depth_minimap() -> void:
 	var ind_h := maxf(40.0, inner_h * clampf(vis_h / maxf(1.0, _world_height), 0.04, 0.32))
 	var ind_y := 8.0 + frac * (inner_h - ind_h)
 	var ind_st := StyleBoxFlat.new()
-	ind_st.bg_color = Color("#FFF7E8F2")
+	ind_st.bg_color = Color("#FFF7E8D8")
 	ind_st.set_corner_radius_all(8)
 	_minimap_ctrl.draw_style_box(ind_st, Rect2(bx + 3.0, ind_y, bar_w - 6.0, ind_h))
 
@@ -964,9 +1098,11 @@ func _on_minimap_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		_minimap_dragging = event.pressed
 		if event.pressed:
+			_cam_glide_target = -1.0
 			_jump_cam_from_minimap(event.position.y)
 		_minimap_ctrl.accept_event()
 	elif event is InputEventScreenDrag and _minimap_dragging:
+		_cam_glide_target = -1.0
 		_jump_cam_from_minimap(event.position.y)
 		_minimap_ctrl.accept_event()
 
@@ -1188,11 +1324,17 @@ func _setup_updater() -> void:
 	_updater.check_for_updates()
 
 
-func _on_upgrade_purchased(_node_id: String) -> void:
+func _on_upgrade_purchased(node_id: String) -> void:
 	_audio.play_chime(true)
 	FondoHaptics.tap_gold_or_buy()
 	if _hand_tool_ico:
 		_hand_tool_ico.queue_redraw()
+	if node_id == "giara_1":
+		var jar_col_y := _sim.get_column_surface_y(_jar_world_x, 15.0)
+		_jar_world_pos = Vector2(_jar_world_x, minf(_world_height - 28.0, jar_col_y - 19.0))
+		_sync_world_obstacles(true)
+	if node_id == "svelte_1" and _state.tutorial_step >= 3:
+		_show_toast(tr("TUT_COMPLETE"), 4.2)
 	FondoSaveManager.save_atomic(_state)
 
 
@@ -1226,16 +1368,26 @@ func _get_visible_world_width() -> float:
 func _floor_cam_y() -> float:
 	var vp := get_viewport_rect().size
 	var z := _camera.zoom.y if (_camera != null and _camera.zoom.y > 0.001) else (_get_base_zoom() * _user_zoom)
-	var bot_target_y := vp.y - (_bot_pad + 225.0)
+	var bot_target_y := vp.y - (_bot_pad + 235.0)
 	return _world_height + (vp.y * 0.5 - bot_target_y) / maxf(0.01, z)
 
 
 func _min_cam_y() -> float:
 	var vp := get_viewport_rect().size
 	var z := _camera.zoom.y if (_camera != null and _camera.zoom.y > 0.001) else (_get_base_zoom() * _user_zoom)
-	var target_screen_y := (_top_pad + 456.0) + 92.0
-	var top_y := _sim.get_surface_y() + (vp.y * 0.5 - target_screen_y) / maxf(0.01, z)
+	# Top of world-space 3D Furnace sits cleanly right below the compact Top HUD!
+	var furnace_top_world_y := (_initial_surface_y + 4.0) - FondoFurnace3D.FURNACE_WORLD_H
+	var target_screen_y := _top_hud_bottom_y() + 8.0
+	var top_y := furnace_top_world_y + (vp.y * 0.5 - target_screen_y) / maxf(0.01, z)
 	return minf(top_y, _floor_cam_y())
+
+
+func _dig_surface_cam_y() -> float:
+	var vp := get_viewport_rect().size
+	var z := _camera.zoom.y if (_camera != null and _camera.zoom.y > 0.001) else (_get_base_zoom() * _user_zoom)
+	var target_screen_y := _top_hud_bottom_y() + 260.0
+	var sy := _sim.get_surface_y() + (vp.y * 0.5 - target_screen_y) / maxf(0.01, z)
+	return clampf(sy, _min_cam_y(), _max_cam_y())
 
 
 func _max_cam_y() -> float:
@@ -1271,28 +1423,43 @@ func _screen_to_world(screen_pos: Vector2) -> Vector2:
 	return get_canvas_transform().affine_inverse() * screen_pos
 
 
-func _furnace_alcove_rect() -> Rect2:
-	var vp := get_viewport_rect().size
-	var h := _top_pad + 456.0
-	return Rect2(0.0, 0.0, vp.x, h)
+func _world_to_screen(world_pos: Vector2) -> Vector2:
+	return get_canvas_transform() * world_pos
 
 
-func _furnace_mouth_pos() -> Vector2:
-	var r := _furnace_alcove_rect()
-	return Vector2(r.size.x * 0.5, _top_pad + 285.0)
+func _furnace_mouth_screen_pos() -> Vector2:
+	if _furnace_3d == null:
+		return Vector2(get_viewport_rect().size.x * 0.5, _top_pad + 340.0)
+	return _world_to_screen(_furnace_3d.get_mouth_world_pos())
 
 
-func _jar_rest_screen_pos() -> Vector2:
-	var vp := get_viewport_rect().size
-	# Rests cleanly on the sand well above the Hint pill & Bottom Bar (zero overlap!)
-	return Vector2(vp.x * 0.20, vp.y - _bot_pad - 365.0)
+func _is_furnace_visible_on_screen() -> bool:
+	var m := _furnace_mouth_screen_pos()
+	return m.y >= _top_hud_bottom_y() - 30.0 and m.y <= get_viewport_rect().size.y * 0.75
 
 
-func _jar_screen_rect_at(center: Vector2) -> Rect2:
-	# TRUE 210x398 aspect ratio (0.527) so glass_jar.png is NEVER squashed!
+func _is_in_furnace_drop_zone(screen_pos: Vector2) -> bool:
+	if not _is_furnace_visible_on_screen():
+		return false
+	var mouth := _furnace_mouth_screen_pos()
+	return screen_pos.distance_to(mouth) <= 215.0 or (absf(screen_pos.x - mouth.x) <= 210.0 and absf(screen_pos.y - mouth.y) <= 170.0)
+
+
+func _jar_world_rect() -> Rect2:
+	var w := 46.0
+	var h := 87.0
+	return Rect2(_jar_world_pos - Vector2(w * 0.5, h * 0.5), Vector2(w, h))
+
+
+func _jar_drag_screen_rect(center: Vector2) -> Rect2:
 	var w := 112.0
 	var h := 212.0
 	return Rect2(center - Vector2(w * 0.5, h * 0.5), Vector2(w, h))
+
+
+func _pouch_rest_screen_pos() -> Vector2:
+	var vp := get_viewport_rect().size
+	return Vector2(vp.x * 0.34, vp.y - _bot_pad - 295.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1304,7 +1471,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var idx: int = event.index
 		if event.pressed:
-			# Self-heal ghost touches dropped by Android screen lock / notification shade
+			_cam_glide_target = -1.0
 			if idx == 0 and _touches.has(0):
 				_reset_all_input_state()
 			else:
@@ -1317,43 +1484,77 @@ func _unhandled_input(event: InputEvent) -> void:
 					_touch_times.erase(k)
 			_touches[idx] = event.position
 			_touch_times[idx] = now_ms
+
 			if _touches.size() == 1:
-				# 1. Check if player tapped an uncovered buried Relic Fragment!
 				var wp := _screen_to_world(event.position)
+
+				# 1. Check if player tapped a Relic Fragment (extract if uncovered, or alert if still buried under sand!)
 				for rel in _sector_relics:
-					if not bool(rel["found"]) and bool(rel["uncovered"]):
-						var rpos := Vector2(float(rel["x"]), float(rel["y"]))
-						if wp.distance_to(rpos) <= float(rel["size"]) * 1.45:
+					if bool(rel["found"]):
+						continue
+					var rpos := Vector2(float(rel["x"]), float(rel["y"]))
+					if wp.distance_to(rpos) <= float(rel["size"]) * 1.45:
+						if bool(rel["uncovered"]):
 							rel["found"] = true
 							var rid := str(rel["id"])
 							_state.collect_relic(rid)
+							_sync_world_obstacles(false)
+							_sim.wake_at(rpos, float(rel["size"]) + 16.0)
 							_audio.play_chime(true)
 							FondoHaptics.tap_gold_or_buy()
 							FondoSaveManager.save_atomic(_state)
 							_reset_all_input_state()
 							_relic_chamber.open_chamber(rid)
 							_sync_overlay_visibility()
-							return
-				# 2. Check if user grabbed the physical Giara on the sand!
-				if bool(st["has_jar"]) and _jar_grains > 0:
-					var jpos := _jar_screen_pos if _jar_screen_pos.length() > 1.0 else _jar_rest_screen_pos()
-					var hit := _jar_screen_rect_at(jpos).grow(34.0)
-					if hit.has_point(event.position):
+						else:
+							_show_toast(tr("HUD_RELIC_BURIED_TAP"), 2.8)
+							FondoHaptics.tap_scoop()
+						return
+
+				# 2. Check if user grabbed the physical Giara wedged in the sand!
+				if bool(st["has_jar"]):
+					var jar_hit := _jar_world_rect().grow(18.0)
+					if jar_hit.has_point(wp):
 						_dragging_jar = true
 						_jar_touch_idx = idx
-						_jar_screen_pos = event.position
+						_jar_drag_screen_pos = event.position
+						_sync_world_obstacles(false)
+						_sim.wake_at(_jar_world_pos, 26.0)
 						FondoHaptics.tap_scoop()
 						return
-				# 3. Otherwise start holding on the sand to scoop
+
+				# 3. Check if user grabbed their gathered sand Pouch (or bottom-left hand capsule) to drag to 3D Furnace!
+				if _hand_grains > 0:
+					var pouch_p := _pouch_rest_screen_pos()
+					var touch_pos: Vector2 = event.position
+					var on_pouch: bool = (not bool(st["has_jar"])) and touch_pos.distance_to(pouch_p) <= 92.0
+					var on_capsule: bool = _hand_panel != null and _hand_panel.get_global_rect().grow(14.0).has_point(touch_pos)
+					if on_pouch or on_capsule or (_hand_grains >= int(st["cap"]) and wp.y < _sim.get_surface_y()):
+						_primary_touch = idx
+						_carrying_hand = true
+						_touch_screen = event.position
+						_touch_start_screen = event.position
+						_touch_world = wp
+						FondoHaptics.tap_scoop()
+						return
+
+				# 4. Otherwise start holding on exposed sand to scoop!
 				_primary_touch = idx
+				_carrying_hand = false
 				_touch_screen = event.position
+				_touch_start_screen = event.position
 				_touch_world = wp
 				_scoop_acc = 0.0
 				_compact_blocked = false
+
 			elif _touches.size() == 2:
-				_release_primary_touch()
+				_primary_touch = -1
+				_carrying_hand = false
+				_scoop_acc = 0.0
 				_dragging_jar = false
 				_jar_touch_idx = -1
+				_auto_ascending = false
+				_sync_world_obstacles(false)
 				var pts: Array = _touches.values()
 				_pinch_prev_dist = maxf(10.0, (pts[0] as Vector2).distance_to(pts[1] as Vector2))
 				_pinch_prev_mid = ((pts[0] as Vector2) + (pts[1] as Vector2)) * 0.5
@@ -1370,7 +1571,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		_touches[idx] = event.position
 		_touch_times[idx] = now_ms
 		if _touches.size() >= 2:
-			# Smooth two-finger pinch-to-zoom + pan!
 			var pts: Array = _touches.values()
 			var p0: Vector2 = pts[0]
 			var p1: Vector2 = pts[1]
@@ -1387,10 +1587,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pinch_prev_dist = dist
 			_pinch_prev_mid = mid
 		elif _dragging_jar and idx == _jar_touch_idx:
-			_jar_screen_pos = event.position
+			_jar_drag_screen_pos = event.position
+			if _to_furnace_btn.visible and _to_furnace_btn.get_global_rect().grow(24.0).has_point(event.position):
+				_cam_glide_target = _min_cam_y()
 		elif idx == _primary_touch:
 			_touch_screen = event.position
 			_touch_world = _screen_to_world(event.position)
+			# Transition smoothly from scooping to carrying as soon as the player slides upward with gathered sand!
+			if not _carrying_hand and _hand_grains > 0:
+				var local_surf := _sim.get_column_surface_y(clampf(_touch_world.x, 12.0, _world_width - 12.0), 14.0)
+				var pulled_up := (_touch_start_screen.y - _touch_screen.y) > 72.0 and (_hand_grains >= int(st["cap"]) or _touch_world.y < local_surf - 6.0)
+				if _touch_world.y < local_surf - 14.0 or pulled_up:
+					_carrying_hand = true
+			if _carrying_hand and _to_furnace_btn.visible and _to_furnace_btn.get_global_rect().grow(24.0).has_point(event.position):
+				_cam_glide_target = _min_cam_y()
 
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
@@ -1402,64 +1612,95 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _release_primary_touch() -> void:
+	var drop_pos := _touch_screen
+	var was_carrying := _carrying_hand
 	_primary_touch = -1
+	_carrying_hand = false
+	_auto_ascending = false
 	_scoop_acc = 0.0
-	if _hand_grains > 0:
-		var st := _state.get_stats()
-		if bool(st["has_jar"]):
-			_deposit_hand_into_jar(st)
-		else:
-			_smelt_hand_in_furnace(st)
+	if _furnace_3d != null:
+		_furnace_3d.set_drop_hover(false)
+
+	if _hand_grains <= 0:
+		return
+
+	var st := _state.get_stats()
+	# 1. Dropped into the 3D Furnace mouth -> ROARING 3D FLAMES & SMELT!
+	if _is_in_furnace_drop_zone(drop_pos):
+		_smelt_hand_in_furnace(st, drop_pos)
+		return
+
+	# 2. If Giara is unlocked (Strato 2+) and has space, gathered scoops pour directly into the wedged Giara!
+	if bool(st["has_jar"]) and _jar_grains < int(st["jar_cap"]):
+		_deposit_hand_into_jar(st, drop_pos)
+		return
+
+	# 3. Otherwise NO auto-fly to Furnace! Gathered sand stays in your draggable pouch ready to drag up to the 3D Furnace!
+	if was_carrying:
+		FondoHaptics.tap_scoop()
 
 
 func _release_dragged_jar() -> void:
+	var drop_screen := _jar_drag_screen_pos
 	_dragging_jar = false
 	_jar_touch_idx = -1
-	var mouth := _furnace_mouth_pos()
-	# If dragged up near the glowing Fornace, empty the entire Giara into the fire!
-	if _jar_screen_pos.y < _top_pad + 540.0 or _jar_screen_pos.distance_to(mouth) < 280.0:
-		_empty_jar_into_furnace()
+	_auto_ascending = false
+	if _furnace_3d != null:
+		_furnace_3d.set_drop_hover(false)
+
+	# 1. Dropped over the 3D Furnace -> empty the entire Giara in 1 trip!
+	if _jar_grains > 0 and _is_in_furnace_drop_zone(drop_screen):
+		_empty_jar_into_furnace(drop_screen)
+	else:
+		# 2. Otherwise re-wedge the Giara into the sand where the player placed it!
+		var drop_world := _screen_to_world(drop_screen)
+		if drop_world.y >= _sim.get_surface_y() - 35.0:
+			_jar_world_x = clampf(drop_world.x, 46.0, _world_width - 46.0)
+
+	var col_y := _sim.get_column_surface_y(_jar_world_x, 15.0)
+	_jar_world_pos = Vector2(_jar_world_x, clampf(col_y - 19.0, _initial_surface_y - 24.0, _world_height - 32.0))
+	_sync_world_obstacles(false)
 
 
-func _deposit_hand_into_jar(st: Dictionary) -> void:
+func _deposit_hand_into_jar(st: Dictionary, origin_screen: Vector2) -> void:
 	var jcap := int(st["jar_cap"])
 	var space := maxi(0, jcap - _jar_grains)
 	var put := mini(_hand_grains, space)
-	if put > 0:
-		var ratio := float(put) / float(maxi(1, _hand_grains))
-		var golds_put := mini(_hand_golds, int(round(float(_hand_golds) * ratio)))
-		_jar_grains += put
-		_jar_golds += golds_put
-		_jar_value_sum += _hand_value_sum * ratio
-		var jpos := _jar_screen_pos if _jar_screen_pos.length() > 1.0 else _jar_rest_screen_pos()
-		var origin := _touch_screen if _touch_screen.length() > 1.0 else jpos + Vector2(0, 80)
-		for i in range(mini(put, 16)):
-			_flying.append({
-				"start": origin + Vector2(_rng.randf_range(-14, 14), _rng.randf_range(-14, 14)),
-				"target": jpos + Vector2(_rng.randf_range(-20, 20), -40),
-				"t": -float(i) * 0.012,
-				"dur": 0.32,
-				"gold": i < golds_put,
-			})
-		_audio.play_pour(put)
-		FondoHaptics.tap_launch()
-	_hand_grains = 0
-	_hand_golds = 0
-	_hand_value_sum = 0.0
+	if put <= 0:
+		return
+	var ratio := float(put) / float(maxi(1, _hand_grains))
+	var golds_put := mini(_hand_golds, int(round(float(_hand_golds) * ratio)))
+	_jar_grains += put
+	_jar_golds += golds_put
+	_jar_value_sum += _hand_value_sum * ratio
+	_hand_grains -= put
+	_hand_golds = maxi(0, _hand_golds - golds_put)
+	_hand_value_sum = maxf(0.0, _hand_value_sum * (1.0 - ratio))
+
+	var j_screen := _world_to_screen(_jar_world_pos + Vector2(0.0, -34.0))
+	for i in range(mini(put, 16)):
+		_flying.append({
+			"start": origin_screen + Vector2(_rng.randf_range(-14, 14), _rng.randf_range(-14, 14)),
+			"target": j_screen + Vector2(_rng.randf_range(-16, 16), _rng.randf_range(-8, 8)),
+			"t": -float(i) * 0.012,
+			"dur": 0.28,
+			"gold": i < golds_put,
+		})
+	_audio.play_pour(put)
+	FondoHaptics.tap_launch()
 
 
-func _smelt_hand_in_furnace(st: Dictionary) -> void:
+func _smelt_hand_in_furnace(st: Dictionary, origin_screen: Vector2) -> void:
 	var n := _hand_grains
 	var golds := _hand_golds
 	var vsum := _hand_value_sum
 	_hand_grains = 0
 	_hand_golds = 0
 	_hand_value_sum = 0.0
-	var origin := _touch_screen if _touch_screen.length() > 1.0 else Vector2(get_viewport_rect().size.x * 0.5, get_viewport_rect().size.y * 0.65)
-	_deliver_to_furnace(n, golds, vsum, origin, st, n >= int(st["cap"]) and int(st["cap"]) > 1)
+	_deliver_to_furnace(n, golds, vsum, origin_screen, st, n >= int(st["cap"]) and int(st["cap"]) > 1)
 
 
-func _empty_jar_into_furnace() -> void:
+func _empty_jar_into_furnace(origin_screen: Vector2) -> void:
 	if _jar_grains <= 0:
 		return
 	var st := _state.get_stats()
@@ -1469,7 +1710,7 @@ func _empty_jar_into_furnace() -> void:
 	_jar_grains = 0
 	_jar_golds = 0
 	_jar_value_sum = 0.0
-	_deliver_to_furnace(n, golds, vsum, _jar_screen_pos, st, n >= int(st["jar_cap"]))
+	_deliver_to_furnace(n, golds, vsum, origin_screen, st, n >= int(st["jar_cap"]))
 
 
 func _deliver_to_furnace(n: int, golds: int, vsum: float, origin: Vector2, st: Dictionary, is_full_batch: bool) -> void:
@@ -1479,41 +1720,50 @@ func _deliver_to_furnace(n: int, golds: int, vsum: float, origin: Vector2, st: D
 		_combo = mini(3, _combo + 1)
 	else:
 		_combo = 0
-	_combo_timer = 3.2
+	_combo_timer = 3.6
 
 	var mult := 1.0 + float(st["serie_bonus"]) * float(_combo) / 3.0
 	var avg_val_mult := (vsum / float(maxi(1, n))) if vsum > 0.0 else 1.0
 	var money := (float(n - golds) + float(golds) * float(st["gold_x"])) * float(st["value"]) * avg_val_mult * mult
 	_pay_grains(n, money)
 
-	var mouth := _furnace_mouth_pos()
-	var dur := float(st["flight"])
+	# Advance Tutorial Step 2 (Drag to 3D Furnace completed!) -> Step 3 (Free Speed Upgrade in Tree!)
+	if _state.tutorial_step == 1:
+		_state.tutorial_step = 2
+		FondoSaveManager.save_atomic(_state)
+
+	# Trigger roaring 3D flames & dynamic OmniLight3D inside the world-space 3D Furnace!
+	if _furnace_3d != null:
+		_furnace_3d.trigger_burn(n)
+
+	var mouth := _furnace_mouth_screen_pos()
+	var dur := maxf(0.18, float(st["flight"]) * 0.55)
 	if not bool(_state.settings.get("reduced_motion", false)):
-		for i in range(mini(n, 30)):
+		for i in range(mini(n, 28)):
 			_flying.append({
-				"start": origin + Vector2(_rng.randf_range(-20, 20), _rng.randf_range(-20, 20)),
-				"target": mouth + Vector2(_rng.randf_range(-36, 36), _rng.randf_range(-16, 16)),
-				"t": -float(i) * 0.012,
+				"start": origin + Vector2(_rng.randf_range(-18, 18), _rng.randf_range(-18, 18)),
+				"target": mouth + Vector2(_rng.randf_range(-32, 32), _rng.randf_range(-14, 14)),
+				"t": -float(i) * 0.010,
 				"dur": dur,
 				"gold": i < golds,
 			})
-		for _e in range(mini(24, 6 + n)):
+		for _e in range(mini(26, 8 + n)):
 			_embers.append({
-				"pos": mouth + Vector2(_rng.randf_range(-35, 35), _rng.randf_range(-10, 14)),
-				"vel": Vector2(_rng.randf_range(-90, 90), _rng.randf_range(-180, -60)),
+				"pos": mouth + Vector2(_rng.randf_range(-38, 38), _rng.randf_range(-12, 12)),
+				"vel": Vector2(_rng.randf_range(-95, 95), _rng.randf_range(-210, -70)),
 				"t": 0.0,
 				"dur": _rng.randf_range(0.45, 0.95),
-				"col": Color("#FFE082") if _rng.randf() > 0.4 else Color("#FF8A3D"),
+				"col": Color("#FFE082") if _rng.randf() > 0.35 else Color("#FF7A26"),
 			})
 
-	_spawn_float(mouth + Vector2(68, -10), "+%s €" % _fmt_money(money), Color("#FFE082") if golds > 0 else Color("#FFF4E0"))
+	_spawn_float(mouth + Vector2(64, -12), "+%s €" % _fmt_money(money), Color("#FFE082") if golds > 0 else Color("#FFF4E0"))
 	if _combo > 0:
-		_spawn_float(mouth + Vector2(-180, -10), tr("HUD_SERIES") % _combo, Color("#75ECD8"))
+		_spawn_float(mouth + Vector2(-180, -12), tr("HUD_SERIES") % _combo, Color("#75ECD8"))
 
-	_launch_cool = dur * 0.30
+	_launch_cool = 0.12
 	_furnace_flare = 1.0
 	_audio.play_pour(n)
-	if golds > 0 or n >= 20:
+	if golds > 0 or n >= 12:
 		_audio.play_chime(true)
 		FondoHaptics.tap_gold_or_buy()
 	else:
@@ -1595,6 +1845,8 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 			var carry := int(st["ant_carry"])
 			var got := _sim.take_surface_grains(carry)
 			if got > 0:
+				if _furnace_3d != null and _furnace_3d._burn_boost < 0.35:
+					_furnace_3d.trigger_burn(got)
 				_pay_grains(got, float(got) * float(st["value"]))
 
 	var mole_target := int(st["moles"])
@@ -1627,12 +1879,11 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 			if got > 0:
 				_pay_grains(got, float(got) * float(st["value"]))
 
-	# Side-mounted Carrucole (pulleys): stop and alert player if an uncovered relic blocks the way!
 	var p_cnt := int(st["pulleys"])
 	_pulley_blocked = false
 	if p_cnt > 0:
 		for rel in _sector_relics:
-			if not bool(rel["found"]) and bool(rel["uncovered"]):
+			if not bool(rel["found"]) and (bool(rel["uncovered"]) or float(rel["y"]) <= surf + 52.0):
 				_pulley_blocked = true
 				break
 		if not _pulley_blocked:
@@ -1644,6 +1895,8 @@ func _step_helpers(delta: float, st: Dictionary) -> void:
 					_pulley_timers[k] = 0.0
 					var got := _sim.take_surface_grains(pcap)
 					if got > 0:
+						if _furnace_3d != null:
+							_furnace_3d.trigger_burn(got)
 						_pay_grains(got, float(got) * float(st["value"]))
 
 	var mgps := float(st["machine_gps"])
@@ -1670,71 +1923,121 @@ func _process(delta: float) -> void:
 		_combo_timer = maxf(0.0, _combo_timer - dt)
 	if _compact_warn_timer > 0.0:
 		_compact_warn_timer = maxf(0.0, _compact_warn_timer - dt)
+	if _toast_timer > 0.0:
+		_toast_timer = maxf(0.0, _toast_timer - dt)
 
-	# Smoothly spring Giara back to resting spot on the sand when not dragged
-	var rest_p := _jar_rest_screen_pos()
-	if _jar_screen_pos.length() < 1.0:
-		_jar_screen_pos = rest_p
-	elif not _dragging_jar:
-		_jar_screen_pos = _jar_screen_pos.lerp(rest_p, minf(1.0, dt * 10.0))
+	# Smooth camera elevator glide (when player taps ↑ Fornace or ↓ Torna allo scavo)
+	if _cam_glide_target >= 0.0:
+		_cam_y = lerpf(_cam_y, _cam_glide_target, minf(1.0, dt * 11.0))
+		if absf(_cam_y - _cam_glide_target) < 3.0:
+			_cam_y = _cam_glide_target
+			_cam_glide_target = -1.0
+		_clamp_camera()
 
-	# Hold-on-sand scooping: ONLY allowed on exposed surface/crater walls (prevents deep holes & upward shockwaves!)
-	if _primary_touch >= 0 and _launch_cool <= 0.0 and not _tree_overlay.visible and not _dragging_jar:
-		var scoop_r := float(st["scoop_radius"])
-		var exposed := _sim.is_point_exposed(_touch_world, scoop_r)
-		_compact_blocked = not exposed
-		if _compact_blocked:
-			_compact_warn_timer = 1.8
-			_scoop_acc = 0.0
+	# Automatic One-Handed Upward Shaft Scroll when dragging Gathered Sand or the Giara toward the top edge!
+	_auto_ascending = false
+	var carrying_any := (_dragging_jar and _jar_grains > 0) or (_carrying_hand and _hand_grains > 0)
+	if carrying_any:
+		var drag_p := _jar_drag_screen_pos if _dragging_jar else _touch_screen
+		var asc_zone_y := _top_hud_bottom_y() + 260.0
+		if drag_p.y < asc_zone_y and _cam_y > _min_cam_y() + 2.0:
+			_auto_ascending = true
+			_cam_glide_target = -1.0
+			var urgency := clampf(1.0 - (drag_p.y - _top_pad) / maxf(40.0, asc_zone_y - _top_pad), 0.20, 1.0)
+			_cam_y -= float(st["ascent_speed"]) * (0.45 + 1.15 * urgency) * dt
+			_clamp_camera()
+		if _furnace_3d != null:
+			_furnace_3d.set_drop_hover(_is_in_furnace_drop_zone(drag_p))
+	elif _furnace_3d != null:
+		_furnace_3d.set_drop_hover(false)
+
+	# Keep physical Giara wedged ~30% deep into the live local sand surface when not dragged!
+	if bool(st["has_jar"]) and not _dragging_jar:
+		var col_y := _sim.get_column_surface_y(_jar_world_x, 15.0)
+		var target_jy := clampf(col_y - 19.0, _initial_surface_y - 24.0, _world_height - 32.0)
+		if _jar_world_pos.length() < 1.0:
+			_jar_world_pos = Vector2(_jar_world_x, target_jy)
 		else:
-			var cap := int(st["cap"])
-			if _hand_grains < cap:
-				var surf := _sim.get_surface_y()
-				var depth_f := clampf((_touch_world.y - surf) / maxf(1.0, _world_height - surf), 0.0, 1.0)
-				var stratum := _state.get_stratum_at(depth_f)
-				var raw_h := maxf(0.5, float(stratum.get("hardness", 1.0)))
-				var red := float(st["hardness_red"]) + (float(st["deep_hardness_red"]) if depth_f > 0.55 else 0.0)
-				var hardness := maxf(0.5, raw_h * maxf(0.35, 1.0 - red))
-				var val_mult := float(stratum.get("value_mult", 1.0))
-				_scoop_acc += (float(st["rate"]) / hardness) * dt
-				var want := mini(cap - _hand_grains, int(floor(_scoop_acc)))
-				if want > 0:
-					var got := _sim.scoop_at(_touch_world, scoop_r, want)
-					if got > 0:
-						_scoop_acc -= float(want)
-						_hand_grains += got
-						_hand_value_sum += float(got) * val_mult
-						var gp := float(st["gold_p"])
-						if gp > 0.0:
-							for _k in range(mini(got, 20)):
-								if _rng.randf() < gp:
-									_hand_golds += 1
-						_audio.play_scrape()
-						FondoHaptics.tap_scoop()
-					else:
-						_scoop_acc = minf(_scoop_acc, 0.35)
-			if _hand_grains >= cap and bool(st["auto_throw"]):
-				if bool(st["has_jar"]):
-					_deposit_hand_into_jar(st)
-				else:
-					_smelt_hand_in_furnace(st)
+			_jar_world_pos.x = _jar_world_x
+			_jar_world_pos.y = lerpf(_jar_world_pos.y, target_jy, minf(1.0, dt * 8.0))
+
+	# Hold-on-sand scooping (only when NOT carrying load up to Furnace and NOT dragging Giara)
+	if _primary_touch >= 0 and not _carrying_hand and _launch_cool <= 0.0 and not _tree_overlay.visible and not _dragging_jar:
+		_touch_world = _screen_to_world(_touch_screen)
+		var pile_h := maxf(1.0, _world_height - _initial_surface_y)
+		if _touch_world.y >= _sim.get_surface_y() - 14.0:
+			var scoop_r := float(st["scoop_radius"])
+			var exposed := _sim.is_point_exposed(_touch_world, scoop_r)
+			_compact_blocked = not exposed
+			if _compact_blocked:
+				_compact_warn_timer = 1.8
+				_scoop_acc = 0.0
+			else:
+				var cap := int(st["cap"])
+				if _hand_grains < cap:
+					var depth_f := clampf((_touch_world.y - _initial_surface_y) / pile_h, 0.0, 1.0)
+					var stratum := _state.get_stratum_at(depth_f)
+					var s_num := int(stratum.get("stratum_num", 1))
+					if _state.register_stratum_reached(s_num) and s_num == 2:
+						_show_toast(tr("HUD_STRATUM2_JAR_UNLOCKED"), 4.2)
+						_audio.play_chime(true)
+						FondoSaveManager.save_atomic(_state)
+					var raw_h := maxf(0.5, float(stratum.get("hardness", 1.0)))
+					var red := float(st["hardness_red"]) + (float(st["deep_hardness_red"]) if depth_f > 0.55 else 0.0)
+					var hardness := maxf(0.5, raw_h * maxf(0.35, 1.0 - red))
+					var val_mult := float(stratum.get("value_mult", 1.0))
+					_scoop_acc += (float(st["rate"]) / hardness) * dt
+					var want := mini(cap - _hand_grains, int(floor(_scoop_acc)))
+					if want > 0:
+						var got := _sim.scoop_at(_touch_world, scoop_r, want)
+						if got > 0:
+							_scoop_acc -= float(want)
+							_hand_grains += got
+							_hand_value_sum += float(got) * val_mult
+							# Advance Tutorial Step 1 (Hold & Gather) -> Step 2 (Drag into 3D Furnace!)
+							if _state.tutorial_step == 0:
+								_state.tutorial_step = 1
+								_audio.play_chime(false)
+								FondoHaptics.tap_gold_or_buy()
+								FondoSaveManager.save_atomic(_state)
+							var gp := float(st["gold_p"])
+							if gp > 0.0:
+								for _k in range(mini(got, 20)):
+									if _rng.randf() < gp:
+										_hand_golds += 1
+							_audio.play_scrape()
+							FondoHaptics.tap_scoop()
+						else:
+							_scoop_acc = minf(_scoop_acc, 0.35)
+		else:
+			_compact_blocked = false
 	else:
 		_compact_blocked = false
 
+	# Also unlock Strato 2 automatically if top surface excavation reaches the Ochre stratum (depth >= 0.155)!
+	var surf_depth := clampf((_sim.get_surface_y() - _initial_surface_y) / maxf(1.0, _world_height - _initial_surface_y), 0.0, 1.0)
+	var surf_s_num := _state.get_stratum_index_at(surf_depth) + 1
+	if _state.register_stratum_reached(surf_s_num) and surf_s_num == 2:
+		_show_toast(tr("HUD_STRATUM2_JAR_UNLOCKED"), 4.2)
+		_audio.play_chime(true)
+		FondoSaveManager.save_atomic(_state)
+
 	_step_helpers(dt, st)
 
-	# Periodically check buried relics & external sand covering the Sector 5 Pyramid (real C++ queries!)
+	# Periodically check buried relics, sync wedged Giara obstacle, & check external sand covering Sector 5 Pyramid!
 	_relic_check_timer += dt
-	if _relic_check_timer >= 0.35:
+	if _relic_check_timer >= 0.30:
 		_relic_check_timer = 0.0
+		_sync_world_obstacles(false)
 		for rel in _sector_relics:
-			if bool(rel["found"]) or bool(rel["uncovered"]):
+			if bool(rel["found"]):
 				continue
 			var rx := float(rel["x"])
 			var ry := float(rel["y"])
 			var rs := float(rel["size"])
-			var above := _sim.count_grains_in_rect(rx - rs * 0.75, ry - rs * 1.9, rx + rs * 0.75, ry - rs * 0.15)
-			if above <= 8:
+			var above := _sim.count_grains_in_rect(rx - rs * 0.80, maxf(0.0, ry - rs * 2.3), rx + rs * 0.80, ry - rs * 0.65)
+			rel["above_now"] = above
+			if above <= 4 and not bool(rel["uncovered"]):
 				rel["uncovered"] = true
 				_audio.play_chime(true)
 				FondoHaptics.tap_gold_or_buy()
@@ -1763,34 +2066,31 @@ func _process(delta: float) -> void:
 	_shown_coins = lerpf(_shown_coins, _state.coins, minf(1.0, dt * 12.0))
 	if absf(_shown_coins - _state.coins) < 0.5:
 		_shown_coins = _state.coins
-	_furnace_flare = maxf(0.0, _furnace_flare - dt * 2.8)
+	_furnace_flare = maxf(0.0, _furnace_flare - dt * 2.4)
 
 	for i in range(_flying.size() - 1, -1, -1):
 		var f: Dictionary = _flying[i]
 		f["t"] = float(f["t"]) + dt
 		if float(f["t"]) >= float(f["dur"]):
 			_flying.remove_at(i)
+
 	for i in range(_embers.size() - 1, -1, -1):
-		var e: Dictionary = _embers[i]
-		e["t"] = float(e["t"]) + dt
-		e["pos"] = (e["pos"] as Vector2) + (e["vel"] as Vector2) * dt
-		if float(e["t"]) >= float(e["dur"]):
+		var em: Dictionary = _embers[i]
+		em["t"] = float(em["t"]) + dt
+		em["pos"] = (em["pos"] as Vector2) + (em["vel"] as Vector2) * dt
+		if float(em["t"]) >= float(em["dur"]):
 			_embers.remove_at(i)
+
 	for i in range(_floats.size() - 1, -1, -1):
 		var fl: Dictionary = _floats[i]
 		fl["t"] = float(fl["t"]) + dt
 		if float(fl["t"]) >= 1.1:
 			_floats.remove_at(i)
 
+	_refresh_hud(st, sim_stats)
+	_embedded_node.queue_redraw()
+	_helpers_node.queue_redraw()
 	_stage_overlay.queue_redraw()
-	if _helpers_node:
-		_helpers_node.queue_redraw()
-	queue_redraw()
-
-	_hud_timer += dt
-	if _hud_timer >= 0.10:
-		_hud_timer = 0.0
-		_refresh_hud(st, sim_stats)
 
 	_save_timer += dt
 	if _save_timer >= 10.0:
@@ -1813,17 +2113,27 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	_relic_btn.text = tr("HUD_BTN_RELICS") % _state.found_relics.size()
 	_pyramid_btn.visible = _state.can_assemble_pyramid() and not _state.ending_completed
 
-	var surf := _sim.get_surface_y()
-	var cam_depth := clampf((_cam_y - surf) / maxf(1.0, _world_height - surf), 0.0, 1.0)
+	# Show quick shaft elevator buttons only when needed!
+	var furnace_vis := _is_furnace_visible_on_screen()
+	_to_furnace_btn.visible = not furnace_vis
+	var surf_screen_y := _world_to_screen(Vector2(_world_width * 0.5, _sim.get_surface_y())).y
+	_to_dig_btn.visible = furnace_vis and (surf_screen_y > get_viewport_rect().size.y - _bot_pad - 240.0)
+
+	var pile_h := maxf(1.0, _world_height - _initial_surface_y)
+	var probe_y := maxf(_sim.get_surface_y() + 4.0, _cam_y)
+	var cam_depth := clampf((probe_y - _initial_surface_y) / pile_h, 0.0, 1.0)
 	var cur_s := _state.get_stratum_at(cam_depth)
 	_stratum_lbl.text = tr("HUD_STRATUM_FMT") % [tr(str(cur_s.get("name_key", "STRATUM_0"))), _state.current_sector + 1, float(cur_s.get("hardness", 1.0))]
 
 	var aff := _state.count_affordable()
-	_tree_badge.visible = aff > 0
-	if aff > 0:
-		_tree_badge.text = str(aff)
+	if _state.tutorial_step == 2:
+		_tree_badge.visible = true
+		_tree_badge.text = "!"
+	else:
+		_tree_badge.visible = aff > 0
+		if aff > 0:
+			_tree_badge.text = str(aff)
 
-	# Priority contextual banner: Compact Guard / Pyramid / Pulley Blocked / Sector Depth Gate / Relic Ready / Intro Hints
 	var has_uncovered := false
 	for rel in _sector_relics:
 		if not bool(rel["found"]) and bool(rel["uncovered"]):
@@ -1832,6 +2142,21 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 
 	if _pyramid_btn.visible:
 		_hint_lbl.visible = false
+	elif _toast_timer > 0.0:
+		_hint_lbl.visible = true
+		_hint_lbl.text = _toast_msg
+	elif _auto_ascending:
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("HUD_ASCENDING_FURNACE")
+	elif _state.tutorial_step == 0:
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("TUT_STEP_1")
+	elif _state.tutorial_step == 1:
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("TUT_STEP_2")
+	elif _state.tutorial_step == 2:
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("TUT_STEP_3")
 	elif _compact_warn_timer > 0.0:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_COMPACT_SAND")
@@ -1847,23 +2172,20 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 	elif has_uncovered:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_RELIC_READY")
+	elif _hand_grains > 0 and not bool(st["has_jar"]):
+		_hint_lbl.visible = true
+		_hint_lbl.text = tr("HUD_DRAG_TO_FURNACE")
 	elif cam_depth > 0.90 and rem_sector > 0 and _state.current_sector < _state.total_sectors - 1:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_SECTOR_LOCKED") % FondoGameState.format_int(rem_sector)
-	elif bool(st["has_jar"]) and _jar_grains > 0 and _state.sold < 250:
+	elif bool(st["has_jar"]) and _jar_grains > 0 and _state.sold < 600:
 		_hint_lbl.visible = true
 		_hint_lbl.text = tr("HUD_HINT_JAR")
-	elif _state.sold < 8:
-		_hint_lbl.visible = true
-		_hint_lbl.text = tr("HUD_HINT_START")
-	elif _state.sold < 30:
-		_hint_lbl.visible = true
-		_hint_lbl.text = tr("HUD_HINT_SCROLL")
 	else:
 		_hint_lbl.visible = false
 
 	if _debug_panel.visible:
-		var build_num := int(_cfg.get("app", {}).get("build_number", 8))
+		var build_num := int(_cfg.get("app", {}).get("build_number", 9))
 		_debug_label.text = "\n".join(PackedStringArray([
 			tr("DBG_FPS") % Engine.get_frames_per_second(),
 			tr("DBG_GRAINS") % [FondoGameState.format_int(int(sim_stats.get("remaining", 0))), FondoGameState.format_int(int(sim_stats.get("visible", 0))), str(int(sim_stats.get("awake", 0)))],
@@ -1875,7 +2197,7 @@ func _refresh_hud(st: Dictionary, sim_stats: Dictionary) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0.0, -900.0, _world_width, _world_height + 900.0), Color("#261B13"), true)
+	draw_rect(Rect2(0.0, -900.0, _world_width, _world_height + 900.0), Color("#221710"), true)
 
 	if _wall_tex != null:
 		var tile_w := 180.0
@@ -1895,9 +2217,6 @@ func _draw() -> void:
 		draw_rect(Rect2(_world_width, -900.0, 240.0, _world_height + 1200.0), Color("#4A3524"), true)
 		draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 300.0), Color("#3B2A1C"), true)
 
-	# Monumental 2.5D Buried Sandstone Pyramid sitting solidly at the bottom of Sector 5!
-	# Because SandWorld excludes grains from the pyramid interior, the Pyramid is clearly visible at the bottom
-	# while external sand buries its sloped left/right flanks and capstone until excavated!
 	if _state.current_sector == _state.total_sectors - 1:
 		var py_h := 340.0
 		var py_hw := 190.0
@@ -1911,8 +2230,8 @@ func _draw() -> void:
 				Vector2(_world_width * 0.5 - py_hw, _world_height),
 			])
 			draw_colored_polygon(pts, Color("#C69352"))
+		draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 480.0), Color("#2B1D13"), true)
 	else:
-		# Below Sectors 1-4 bedrock floor: tantalizing ancient golden Pyramid apex waiting deeper underground!
 		var tip := PackedVector2Array([
 			Vector2(_world_width * 0.5, _world_height + 24.0),
 			Vector2(_world_width * 0.5 + 150.0, _world_height + 210.0),
@@ -1922,10 +2241,108 @@ func _draw() -> void:
 		draw_colored_polygon(tip, Color("#7A5830", 0.55))
 		draw_polyline(PackedVector2Array([tip[0], tip[1], tip[2], tip[0]]), Color("#F5C16C", 0.55), 3.0, true)
 
-	if _state.current_sector == _state.total_sectors - 1:
-		draw_rect(Rect2(-240.0, _world_height, _world_width + 480.0, 480.0), Color("#2B1D13"), true)
-	draw_line(Vector2(0.0, 0.0), Vector2(0.0, _world_height), Color("#1A110B", 0.75), 4.0)
-	draw_line(Vector2(_world_width, 0.0), Vector2(_world_width, _world_height), Color("#1A110B", 0.75), 4.0)
+	draw_line(Vector2(0.0, -400.0), Vector2(0.0, _world_height), Color("#1A110B", 0.75), 4.0)
+	draw_line(Vector2(_world_width, -400.0), Vector2(_world_width, _world_height), Color("#1A110B", 0.75), 4.0)
+
+
+func _draw_sculpted_relic_in_world(rp: Vector2, rs: float, wedge_idx: int, uncov: bool, cover_frac: float, pulse: float, det_lv: int) -> void:
+	var lift := Vector2(0.0, -2.5 * pulse) if uncov else Vector2.ZERO
+	var c := rp + lift
+
+	# Recessed dark sand cavity pocket behind the sculpted relic
+	_helpers_node.draw_circle(rp + Vector2(0.0, 2.0), rs * 1.02, Color("#18100A", 0.90))
+	_helpers_node.draw_arc(rp, rs * 1.02, 0.0, TAU, 28, Color("#4D3520", 0.85), 2.2, true)
+
+	if uncov:
+		_helpers_node.draw_circle(c, rs * (1.42 + 0.22 * pulse), Color("#FFE082", 0.30))
+
+	# Outer carved sandstone-bronze medallion ring (8-sided ancient Solar Seal fragment)
+	var oct_outer := PackedVector2Array()
+	var oct_inner := PackedVector2Array()
+	for k in range(8):
+		var a := -PI * 0.5 + float(k) * TAU / 8.0 + 0.12
+		oct_outer.append(c + Vector2(cos(a), sin(a)) * (rs * 0.90))
+		oct_inner.append(c + Vector2(cos(a), sin(a)) * (rs * 0.72))
+	_helpers_node.draw_colored_polygon(oct_outer, Color("#A97438") if not uncov else Color("#D99B42"))
+	_helpers_node.draw_colored_polygon(oct_inner, Color("#3B2816"))
+
+	# Highlighted golden wedge corresponding to this exact piece (1..8) of the Solar Seal!
+	var wa0 := -PI * 0.5 + float(wedge_idx % 8) * (TAU / 8.0) + 0.06
+	var wa1 := wa0 + (TAU / 8.0) - 0.12
+	var wedge_pts := PackedVector2Array([c])
+	for s in range(7):
+		var a := lerpf(wa0, wa1, float(s) / 6.0)
+		wedge_pts.append(c + Vector2(cos(a), sin(a)) * (rs * 0.70))
+	_helpers_node.draw_colored_polygon(wedge_pts, Color("#FFD86B") if uncov else Color("#E8AE48"))
+
+	# Engraved golden solar rings & runes across the medallion face
+	var rune_col := Color("#FFF5CE") if uncov else Color("#F5C878", 0.92)
+	_helpers_node.draw_arc(c, rs * 0.72, 0.0, TAU, 24, rune_col, 2.0, true)
+	_helpers_node.draw_arc(c, rs * 0.34, 0.0, TAU, 18, rune_col, 1.8, true)
+	_helpers_node.draw_circle(c, rs * 0.16, Color("#FFE89E"))
+	for k in range(8):
+		var a := -PI * 0.5 + float(k) * TAU / 8.0
+		_helpers_node.draw_line(c + Vector2(cos(a), sin(a)) * (rs * 0.35), c + Vector2(cos(a), sin(a)) * (rs * 0.70), Color("#8C6230", 0.75), 1.3, true)
+
+	if not uncov:
+		# Overlying sand crest resting physically on the upper rim + clear teal/gold liberation progress ring!
+		var pile_h := maxf(1.0, _world_height - _initial_surface_y)
+		var d := clampf((rp.y - _initial_surface_y) / pile_h, 0.0, 1.0)
+		var st_col := Color(str(_state.get_stratum_at(d).get("color", "#EED397"))).darkened(0.10)
+		_helpers_node.draw_arc(rp, rs * 0.94, PI + 0.30, TAU - 0.30, 16, st_col, 4.2, true)
+		var freed_frac := clampf(1.0 - cover_frac, 0.08, 0.98)
+		_helpers_node.draw_arc(rp, rs * 1.08, -PI * 0.5, -PI * 0.5 + TAU * freed_frac, 28, Color("#5EEAD4", 0.85), 2.4, true)
+		if det_lv > 0:
+			_helpers_node.draw_circle(rp, rs * (1.25 + 0.15 * float(det_lv)), Color("#5EEAD4", 0.10 + 0.05 * pulse))
+	else:
+		_helpers_node.draw_arc(c, rs * 1.05, 0.0, TAU, 28, Color("#FFF4C2", 0.95), 2.6, true)
+
+
+func _draw_embedded_behind_sand() -> void:
+	var st := _state.get_stats()
+	if not bool(st["has_jar"]) or _dragging_jar:
+		return
+	var jr := _jar_world_rect()
+	var jcap := maxi(1, int(st["jar_cap"]))
+	var jfill := clampf(float(_jar_grains) / float(jcap), 0.0, 1.0)
+
+	# Drawn at z_index=5 BEHIND the real MultiMesh sand grains (z_index=6)!
+	# Because only the upper glass chamber is carved, real 2.5D simulated sand grains physically cover and wedge the bottom ~36% of the glass jar!
+	_embedded_node.draw_set_transform(_jar_world_pos, -0.125, Vector2.ONE)
+	var local_r := Rect2(-jr.size * 0.5, jr.size)
+
+	if jfill > 0.01:
+		var btop := local_r.position.y + local_r.size.y * 0.34
+		var bbot := local_r.position.y + local_r.size.y * 0.90
+		var fh := (bbot - btop) * clampf(jfill, 0.08, 0.96)
+		var snd := StyleBoxFlat.new()
+		snd.bg_color = Color("#E8B25E", 0.95)
+		snd.set_corner_radius_all(7)
+		_embedded_node.draw_style_box(snd, Rect2(local_r.position.x + local_r.size.x * 0.14, bbot - fh, local_r.size.x * 0.72, fh))
+
+	if _jar_tex != null:
+		_embedded_node.draw_texture_rect(_jar_tex, local_r, false)
+	else:
+		_embedded_node.draw_rect(local_r, Color("#A8D8EA", 0.45), true)
+	_embedded_node.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_wedged_jar_in_world(st: Dictionary) -> void:
+	if not bool(st["has_jar"]) or _dragging_jar:
+		return
+	var jcap := maxi(1, int(st["jar_cap"]))
+	var jtxt := "%d / %d" % [_jar_grains, jcap]
+	var fsz := 11
+	var jsz := _ui_font.get_string_size(jtxt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsz)
+	var jbp := _jar_world_pos + Vector2(0.0, 16.0)
+	var jp := StyleBoxFlat.new()
+	jp.bg_color = Color("#F4B254") if _jar_grains >= jcap else Color("#261B12F0")
+	jp.border_color = Color("#FFE0A3") if _jar_grains > 0 else Color("#8C6C4A")
+	jp.set_border_width_all(1)
+	jp.set_corner_radius_all(8)
+	_helpers_node.draw_style_box(jp, Rect2(jbp - Vector2(jsz.x * 0.5 + 6.5, 8.5), Vector2(jsz.x + 13.0, 16.5)))
+	var jfg := Color("#261505") if _jar_grains >= jcap else Color("#FFF4E0")
+	_helpers_node.draw_string(_ui_font, jbp + Vector2(-jsz.x * 0.5, 3.8), jtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, jfg)
 
 
 func _draw_helpers_on_top() -> void:
@@ -1939,29 +2356,26 @@ func _draw_helpers_on_top() -> void:
 			_helpers_node.draw_circle(slot_pos, 32.0 + 8.0 * pulse, Color("#FFE082", 0.25 + 0.15 * pulse))
 			_helpers_node.draw_arc(slot_pos, 26.0, 0.0, TAU, 24, Color("#FFF4C2", 0.90), 2.8, true)
 		else:
-			# Subtle golden glint on the Pyramid capstone & altar beneath the last sand strata
 			var apex_pos := Vector2(_world_width * 0.5, _world_height - 340.0)
 			_helpers_node.draw_circle(apex_pos, 18.0 + 5.0 * pulse, Color("#F5B85C", 0.14))
 
-	# 1. Buried & Uncovered Relic Fragments in this sector
+	# 1. Sculpted 2.5D Buried & Uncovered Relic Fragments physically embedded in the sand!
+	var det_lv := int(st["detector_lv"])
 	for rel in _sector_relics:
 		if bool(rel["found"]):
 			continue
 		var rp := Vector2(float(rel["x"]), float(rel["y"]))
 		var rs := float(rel["size"])
 		var uncov := bool(rel["uncovered"])
-		var det_boost := 0.14 * float(st["detector_lv"])
-		if uncov:
-			_helpers_node.draw_circle(rp, rs * (1.35 + 0.18 * pulse), Color("#FFE082", 0.28))
-			_helpers_node.draw_circle(rp, rs * 0.75, Color("#E8AD4E"))
-			_helpers_node.draw_arc(rp, rs * 0.75, 0.0, TAU, 20, Color("#FFF7D6"), 2.5, true)
-			_helpers_node.draw_circle(rp, rs * 0.28, Color("#FFF8DC"))
-		else:
-			# Subtle mineral shimmer beneath the sand (brighter with Rilevatore!)
-			_helpers_node.draw_circle(rp, rs * (0.95 + det_boost), Color("#F5B85C", 0.12 + det_boost))
-			_helpers_node.draw_circle(rp, rs * 0.55, Color("#8C6230", 0.55))
+		var init_abv := float(maxi(1, int(rel.get("initial_above", 1))))
+		var now_abv := float(int(rel.get("above_now", int(init_abv))))
+		var cover_frac := clampf(now_abv / init_abv, 0.0, 1.0)
+		_draw_sculpted_relic_in_world(rp, rs, int(rel.get("wedge_idx", 0)), uncov, cover_frac, pulse, det_lv)
 
-	# 2. Side-mounted Carrucole (Pulleys on left & right rock walls with ropes & swinging buckets!)
+	# 2. World-space Physical Giara wedged INTO the sand (from Strato 2+)!
+	_draw_wedged_jar_in_world(st)
+
+	# 3. Side-mounted Carrucole (Pulleys on left & right rock walls; stop & glow red when blocked by a Relic!)
 	var p_cnt := int(st["pulleys"])
 	var ptrip := maxf(0.4, float(st["pulley_trip"]))
 	for k in range(mini(p_cnt, 2)):
@@ -1971,15 +2385,13 @@ func _draw_helpers_on_top() -> void:
 		var t := clampf(_pulley_timers[k] / ptrip, 0.0, 1.0)
 		var bucket_y := lerpf(top_y, bot_y, absf(1.0 - 2.0 * t))
 		var rim_col := Color("#FF6B6B") if _pulley_blocked else Color("#F5B85C")
-		# Wheel mounted on rock wall
 		_helpers_node.draw_circle(Vector2(px, top_y), 9.0, Color("#3A2A1E"))
 		_helpers_node.draw_arc(Vector2(px, top_y), 9.0, 0.0, TAU, 16, rim_col, 2.5, true)
-		# Rope & bucket
 		_helpers_node.draw_line(Vector2(px, top_y + 9.0), Vector2(px, bucket_y), Color("#C9A87A"), 2.0, true)
 		_helpers_node.draw_rect(Rect2(Vector2(px - 7.0, bucket_y), Vector2(14.0, 11.0)), Color("#7A5230"), true)
 		_helpers_node.draw_rect(Rect2(Vector2(px - 7.0, bucket_y), Vector2(14.0, 11.0)), rim_col, false, 1.8)
 
-	# 3. Physical Ants & Moles
+	# 4. Physical Ants & Moles
 	for ant in _ants:
 		var ap := Vector2(float(ant["x"]), _sim.get_surface_y() + 2.0)
 		_helpers_node.draw_circle(ap, 3.6, Color("#24150E"))
@@ -1990,75 +2402,119 @@ func _draw_helpers_on_top() -> void:
 		_helpers_node.draw_circle(mp + Vector2(3.8 if float(m["vx"]) >= 0 else -3.8, -1.0), 3.2, Color("#E3A394"))
 
 
+func _draw_dashed_screen_arrow(p0: Vector2, p1: Vector2, col: Color, phase: float) -> void:
+	var steps := 14
+	for i in range(steps):
+		if i % 2 == 0:
+			var t0 := float(i) / float(steps)
+			var t1 := float(i + 1) / float(steps)
+			var q0 := p0.lerp(p1, t0) + Vector2(sin(t0 * PI) * -36.0, 0.0)
+			var q1 := p0.lerp(p1, t1) + Vector2(sin(t1 * PI) * -36.0, 0.0)
+			_stage_overlay.draw_line(q0, q1, col, 4.5, true)
+	# Animated traveling golden dot along the trajectory
+	var tm := fmod(phase * 0.45, 1.0)
+	var qm := p0.lerp(p1, tm) + Vector2(sin(tm * PI) * -36.0, 0.0)
+	_stage_overlay.draw_circle(qm, 12.0, Color("#FFE49E"))
+	# Arrowhead at p1
+	var dir := (p1 - p0).normalized()
+	var perp := Vector2(-dir.y, dir.x)
+	_stage_overlay.draw_line(p1, p1 - dir * 26.0 + perp * 16.0, col, 5.0, true)
+	_stage_overlay.draw_line(p1, p1 - dir * 26.0 - perp * 16.0, col, 5.0, true)
+
+
 func _draw_stage_overlay() -> void:
 	var st := _state.get_stats()
-
-	# 1. FIXED TOP FORNACE ALCOVE (warm sunlit sandstone cavern + glowing furnace!)
-	var alcove := _furnace_alcove_rect()
-	if _furnace_tex != null:
-		_stage_overlay.draw_texture_rect(_furnace_tex, alcove, false)
-	else:
-		_stage_overlay.draw_rect(alcove, Color("#4E3927"), true)
-
-	# Animated molten fire glow inside the Fornace mouth
-	var mouth := _furnace_mouth_pos()
 	var pulse := 0.5 + 0.5 * sin(_fire_phase)
-	var glow_r := 78.0 + pulse * 14.0 + _furnace_flare * 52.0
-	_stage_overlay.draw_circle(mouth, glow_r, Color("#FF9436", 0.16 + _furnace_flare * 0.25))
-	_stage_overlay.draw_circle(mouth, glow_r * 0.55, Color("#FFD466", 0.20 + _furnace_flare * 0.30))
+	var mouth := _furnace_mouth_screen_pos()
+	var furnace_vis := _is_furnace_visible_on_screen()
 
-	# Highlight drop target when player is dragging the Giara upward
-	if _dragging_jar:
-		_stage_overlay.draw_arc(mouth, 118.0 + pulse * 10.0, 0.0, TAU, 36, Color("#FFE082", 0.85), 5.0, true)
+	# 1. 3D Furnace drop target halo when player is dragging Gathered Sand or the Giara!
+	var carrying_any := (_dragging_jar and _jar_grains > 0) or (_carrying_hand and _hand_grains > 0)
+	if carrying_any and furnace_vis:
+		var drag_p := _jar_drag_screen_pos if _dragging_jar else _touch_screen
+		var in_zone := _is_in_furnace_drop_zone(drag_p)
+		var r_col := Color("#75ECD8", 0.95) if in_zone else Color("#FFE082", 0.80)
+		_stage_overlay.draw_arc(mouth, (118.0 if not in_zone else 134.0) + pulse * 10.0, 0.0, TAU, 40, r_col, 5.5, true)
 		var drop_txt := tr("HUD_FURNACE_DROP")
-		var dsz := _ui_font.get_string_size(drop_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 28)
-		_stage_overlay.draw_string(_ui_font, mouth + Vector2(-dsz.x * 0.5, 94.0), drop_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#FFE49E"))
+		var dsz := _ui_font.get_string_size(drop_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 27)
+		_stage_overlay.draw_string(_ui_font, mouth + Vector2(-dsz.x * 0.5, 108.0), drop_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("#FFF3C4"))
 
-	# 2. UNLOCKABLE PHYSICAL GIARA SITTING ON THE SAND (true aspect ratio, draggable up to Fornace!)
-	if bool(st["has_jar"]):
-		var jpos := _jar_screen_pos if _jar_screen_pos.length() > 1.0 else _jar_rest_screen_pos()
-		var jr := _jar_screen_rect_at(jpos)
+	# 2. Interactive 3-Step Tutorial Visual Beacons!
+	if _state.tutorial_step == 0 and _primary_touch < 0:
+		var sand_target := _world_to_screen(Vector2(_world_width * 0.48, _sim.get_surface_y() + 44.0))
+		_stage_overlay.draw_circle(sand_target, 54.0 + pulse * 14.0, Color("#FFE082", 0.16))
+		_stage_overlay.draw_arc(sand_target, 54.0 + pulse * 14.0, 0.0, TAU, 36, Color("#FFE082", 0.92), 5.0, true)
+		_stage_overlay.draw_circle(sand_target, 14.0, Color("#FFF4C2", 0.95))
+	elif _state.tutorial_step == 1 and _hand_grains > 0:
+		var from_p := _touch_screen if (_primary_touch >= 0) else _pouch_rest_screen_pos()
+		if furnace_vis:
+			_draw_dashed_screen_arrow(from_p, mouth, Color("#FFE082", 0.90), _fire_phase)
+	elif _state.tutorial_step == 2 and _tree_btn != null:
+		var tr_rect := _tree_btn.get_global_rect().grow(10.0 + 8.0 * pulse)
+		var tb_st := StyleBoxFlat.new()
+		tb_st.bg_color = Color(0, 0, 0, 0)
+		tb_st.border_color = Color("#75ECD8", 0.92)
+		tb_st.set_border_width_all(5)
+		tb_st.set_corner_radius_all(62)
+		_stage_overlay.draw_style_box(tb_st, tr_rect)
+
+	# 3. Draggable Gathered-Sand Pouch (when holding grains outside the Giara, or actively dragging them up to the 3D Furnace!)
+	if _hand_grains > 0 and (_carrying_hand or (_primary_touch < 0 and not bool(st["has_jar"]))):
+		var ppos := _touch_screen if _carrying_hand else _pouch_rest_screen_pos()
+		var pr := 54.0 if _carrying_hand else (46.0 + 4.0 * pulse)
+		_stage_overlay.draw_circle(ppos, pr + 10.0, Color("#F5B85C", 0.20))
+		_stage_overlay.draw_circle(ppos, pr, Color("#3A2718F4"))
+		_stage_overlay.draw_arc(ppos, pr, 0.0, TAU, 32, Color("#FFE082"), 4.0, true)
+		# Mini golden sand mound inside the draggable pouch
+		var mound := PackedVector2Array([
+			ppos + Vector2(-26.0, 14.0),
+			ppos + Vector2(-10.0, -14.0),
+			ppos + Vector2(6.0, -18.0),
+			ppos + Vector2(26.0, 14.0),
+		])
+		_stage_overlay.draw_colored_polygon(mound, Color("#F5BE58"))
+		var ptxt := "%d / %d" % [_hand_grains, int(st["cap"])]
+		var psz := _ui_font.get_string_size(ptxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 24)
+		_stage_overlay.draw_string(_ui_font, ppos + Vector2(-psz.x * 0.5, pr + 30.0), ptxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#FFE49E"))
+		if not _carrying_hand:
+			var up_txt := "▲"
+			var usz := _ui_font.get_string_size(up_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 24)
+			_stage_overlay.draw_string(_ui_font, ppos + Vector2(-usz.x * 0.5, -pr - 12.0), up_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("#FFE082"))
+
+	# 4. Physical Giara when grabbed and carried in the player's hand up toward the 3D Furnace!
+	if _dragging_jar and bool(st["has_jar"]):
+		var jpos := _jar_drag_screen_pos
+		var jr := _jar_drag_screen_rect(jpos)
 		var jcap := maxi(1, int(st["jar_cap"]))
 		var jfill := clampf(float(_jar_grains) / float(jcap), 0.0, 1.0)
-
-		# Soft contact shadow under jar on the sand
-		if not _dragging_jar:
-			var sh := StyleBoxFlat.new()
-			sh.bg_color = Color(0.0, 0.0, 0.0, 0.35)
-			sh.set_corner_radius_all(24)
-			_stage_overlay.draw_style_box(sh, Rect2(jr.position + Vector2(10, jr.size.y - 16), Vector2(jr.size.x - 20, 22)))
-
-		# Rising golden sand inside the tall glass jar
+		var tilt := 0.55 if _is_in_furnace_drop_zone(jpos) else 0.0
+		_stage_overlay.draw_set_transform(jpos, tilt, Vector2.ONE)
+		var lr := Rect2(-jr.size * 0.5, jr.size)
 		if jfill > 0.01:
-			var btop := jr.position.y + jr.size.y * 0.35
-			var bbot := jr.position.y + jr.size.y * 0.90
+			var btop := lr.position.y + lr.size.y * 0.35
+			var bbot := lr.position.y + lr.size.y * 0.90
 			var fh := (bbot - btop) * clampf(jfill, 0.08, 0.96)
 			var snd := StyleBoxFlat.new()
-			snd.bg_color = Color("#E5AF5E", 0.92)
-			snd.corner_radius_bottom_left = 20
-			snd.corner_radius_bottom_right = 20
-			snd.corner_radius_top_left = 10
-			snd.corner_radius_top_right = 6
-			_stage_overlay.draw_style_box(snd, Rect2(jr.position.x + jr.size.x * 0.14, bbot - fh, jr.size.x * 0.72, fh))
-
+			snd.bg_color = Color("#E5AF5E", 0.94)
+			snd.set_corner_radius_all(16)
+			_stage_overlay.draw_style_box(snd, Rect2(lr.position.x + lr.size.x * 0.14, bbot - fh, lr.size.x * 0.72, fh))
 		if _jar_tex != null:
-			_stage_overlay.draw_texture_rect(_jar_tex, jr, false)
+			_stage_overlay.draw_texture_rect(_jar_tex, lr, false)
+		_stage_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-		# Bold capacity badge below the Giara (glows amber when ready to drag to Fornace!)
 		var jtxt := "%d / %d" % [_jar_grains, jcap]
-		var jsz := _ui_font.get_string_size(jtxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 24)
-		var jbp := Vector2(jpos.x, jr.position.y + jr.size.y + 18.0)
+		var jsz := _ui_font.get_string_size(jtxt, HORIZONTAL_ALIGNMENT_CENTER, -1, 25)
+		var jbp := Vector2(jpos.x, jr.position.y + jr.size.y + 22.0)
 		var jp := StyleBoxFlat.new()
-		jp.bg_color = Color("#F4B254") if _jar_grains >= jcap else Color("#2C2017E8")
-		jp.border_color = Color("#FFE0A3") if _jar_grains > 0 else Color("#7A5E42")
+		jp.bg_color = Color("#F4B254")
+		jp.border_color = Color("#FFF0C2")
 		jp.set_border_width_all(2)
 		jp.set_corner_radius_all(16)
 		_stage_overlay.draw_style_box(jp, Rect2(jbp - Vector2(jsz.x * 0.5 + 14, 18), Vector2(jsz.x + 28, 36)))
-		var jfg := Color("#261505") if _jar_grains >= jcap else Color("#FFF4E0")
-		_stage_overlay.draw_string(_ui_font, jbp + Vector2(-jsz.x * 0.5, 8), jtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, jfg)
+		_stage_overlay.draw_string(_ui_font, jbp + Vector2(-jsz.x * 0.5, 8), jtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color("#261505"))
 
-	# 3. ON-TOP TACTILE GATHERING RING (warm amber on exposed sand, stone-gray if deep compacted strata!)
-	if _primary_touch >= 0 and not _tree_overlay.visible and not _dragging_jar:
+	# 5. Tactile Gathering Ring while actively scooping on exposed sand
+	if _primary_touch >= 0 and not _carrying_hand and not _tree_overlay.visible and not _dragging_jar:
 		var screen_r := maxf(46.0, float(st["scoop_radius"]) * _camera.zoom.x)
 		if _compact_blocked:
 			_stage_overlay.draw_circle(_touch_screen, screen_r, Color("#8E7D6F", 0.14))
@@ -2070,25 +2526,25 @@ func _draw_stage_overlay() -> void:
 			if fill_frac > 0.01:
 				_stage_overlay.draw_arc(_touch_screen, screen_r, -PI * 0.5, -PI * 0.5 + TAU * fill_frac, 36, Color("#FFE49E", 0.98), 8.0, true)
 		if _hand_grains > 0:
-			var badge_txt := "+%d" % _hand_grains
-			var bsz := _ui_font.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 30)
-			var bp := _touch_screen + Vector2(0.0, -screen_r - 28.0)
+			var badge_txt := "%d / %d  ▲" % [_hand_grains, int(st["cap"])]
+			var bsz := _ui_font.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 28)
+			var bp := _touch_screen + Vector2(0.0, -screen_r - 30.0)
 			var pill_st := StyleBoxFlat.new()
-			pill_st.bg_color = Color("#2C2017EE")
+			pill_st.bg_color = Color("#2C2017F2")
 			pill_st.border_color = Color("#F5B85C")
 			pill_st.set_border_width_all(2)
 			pill_st.set_corner_radius_all(18)
 			_stage_overlay.draw_style_box(pill_st, Rect2(bp - Vector2(bsz.x * 0.5 + 16.0, 24.0), Vector2(bsz.x + 32.0, 42.0)))
-			_stage_overlay.draw_string(_ui_font, bp + Vector2(-bsz.x * 0.5, 8.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("#FFE49E"))
+			_stage_overlay.draw_string(_ui_font, bp + Vector2(-bsz.x * 0.5, 8.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, Color("#FFE49E"))
 
-	# 4. Flying grains & molten Fornace embers
+	# 6. Flying grains & molten 3D Fornace embers
 	for f in _flying:
 		var t := float(f["t"]) / maxf(0.05, float(f["dur"]))
 		if t < 0.0 or t > 1.0:
 			continue
 		var s: Vector2 = f["start"]
 		var e: Vector2 = f["target"]
-		var p := s.lerp(e, t) + Vector2(0.0, -sin(t * PI) * 110.0)
+		var p := s.lerp(e, t) + Vector2(0.0, -sin(t * PI) * 85.0)
 		var col := Color("#FFE082") if bool(f["gold"]) else Color("#EEBE70")
 		_stage_overlay.draw_circle(p, 8.5 if bool(f["gold"]) else 5.5, col)
 
@@ -2096,9 +2552,9 @@ func _draw_stage_overlay() -> void:
 		var a := clampf(1.0 - float(em["t"]) / maxf(0.05, float(em["dur"])), 0.0, 1.0)
 		var col: Color = em["col"]
 		col.a = a
-		_stage_overlay.draw_circle(em["pos"] as Vector2, 4.5 * a + 1.5, col)
+		_stage_overlay.draw_circle(em["pos"] as Vector2, 4.8 * a + 1.6, col)
 
-	# 5. Floating +€ and combo text
+	# 7. Floating +€ and combo text
 	for fl in _floats:
 		var alpha := clampf(1.0 - float(fl["t"]) / 1.1, 0.0, 1.0)
 		var pos: Vector2 = fl["pos"] + Vector2(0.0, -float(fl["t"]) * 65.0)
